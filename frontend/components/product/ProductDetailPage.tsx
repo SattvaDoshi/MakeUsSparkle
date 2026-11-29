@@ -13,6 +13,7 @@ import Link from 'next/link';
 import { PDP_THEME_CSS } from './pdp/pdpTheme';
 import { PDP_BASE_CSS } from './pdp/pdpBase';
 import PdpGallery from './pdp/PdpGallery';
+import { cdnImage } from '@/lib/cdn';
 import PdpReviews from './pdp/PdpReviews';
 import PdpWorn from '@/components/product/pdp/PdpWorn';
 import PdpShelves from './pdp/PdpShelves';
@@ -1386,7 +1387,7 @@ export default function ProductDetailPage({ slug }: { slug: string }) {
                           <>
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img
-                              src={c.image}
+                              src={cdnImage(c.image, 168, 'best')}
                               alt={c.label}
                               style={{
                                 width: '56px', height: '56px', borderRadius: '4px', objectFit: 'cover',

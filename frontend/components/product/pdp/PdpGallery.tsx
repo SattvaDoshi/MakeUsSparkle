@@ -2,7 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { cdnImage } from '@/lib/cdn';
+import { cdnImage, cdnSrcSet } from '@/lib/cdn';
+
+/** Renditions offered to the browser; it picks the smallest one that is still sharp on the current screen. */
+const GALLERY_WIDTHS = [600, 900, 1200, 1600, 2000];
 import styles from './pdp.module.css';
 import { lockScroll } from '@/lib/scrollLock';
 
@@ -101,7 +104,7 @@ export default function PdpGallery({
               className={`${styles.tile}${i === 0 ? ` ${styles.tileFirst}` : ''}`}
               onClick={() => { onChange(i); setLightbox(true); }} aria-label={`Open image ${i + 1}`}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={cdnImage(img, 900)} alt={i === 0 ? alt : `${alt} ${i + 1}`} loading={i === 0 ? 'eager' : 'lazy'} fetchPriority={i === 0 ? 'high' : undefined} onError={onErr} />
+              <img src={cdnImage(img, 1200, 'best')} srcSet={cdnSrcSet(img, GALLERY_WIDTHS, 'best')} sizes={list.length === 1 ? '(max-width: 1023px) 100vw, 60vw' : '(max-width: 1023px) 100vw, 30vw'} alt={i === 0 ? alt : `${alt} ${i + 1}`} loading={i === 0 ? 'eager' : 'lazy'} fetchPriority={i === 0 ? 'high' : undefined} onError={onErr} />
               {i === 0 && chip && !soldOut && <span className={styles.chipTL}>{chip}</span>}
               {i === 0 && soldOut && <span className={styles.soldOverlay}><span>Sold out</span></span>}
             </button>
@@ -115,7 +118,7 @@ export default function PdpGallery({
             {list.map((img, i) => (
               <div key={img + i} className={styles.slide} onClick={() => setLightbox(true)}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={cdnImage(img, 900)} alt={i === 0 ? alt : `${alt} ${i + 1}`} loading={i === 0 ? 'eager' : 'lazy'} onError={onErr} />
+                <img src={cdnImage(img, 1200, 'best')} srcSet={cdnSrcSet(img, GALLERY_WIDTHS, 'best')} sizes="100vw" alt={i === 0 ? alt : `${alt} ${i + 1}`} loading={i === 0 ? 'eager' : 'lazy'} onError={onErr} />
               </div>
             ))}
           </div>
@@ -141,7 +144,7 @@ export default function PdpGallery({
             }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={cdnImage(list[safe], 1800)} alt={alt}
+              src={cdnImage(list[safe], 2400, 'best')} alt={alt}
               className={zoom ? styles.lbZoomed : undefined}
               style={zoom ? { transformOrigin: `${origin.x}% ${origin.y}%` } : undefined}
               onClick={() => setZoom((z) => !z)}

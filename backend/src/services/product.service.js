@@ -1002,6 +1002,9 @@ class ProductService {
 					if (v.image && v.imagePublicId) {
 						existingVariantPublicIds[v.image] = v.imagePublicId;
 					}
+					if (v.bandImage && v.bandImagePublicId) {
+						existingVariantPublicIds[v.bandImage] = v.bandImagePublicId;
+					}
 				}
 			}
 

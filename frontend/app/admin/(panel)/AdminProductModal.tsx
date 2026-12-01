@@ -27,6 +27,7 @@ type Variant = {
 	imageFile?: File;
 	bandName?: string;
 	bandExistingImage?: string;
+	bandExistingImagePublicId?: string;
 	bandImageFile?: File | null;
 };
 
@@ -204,7 +205,8 @@ export default function AdminProductModal({ mode, initialData, onClose, onSucces
 				existingImage: v.image,
 				existingImagePublicId: v.imagePublicId,
 				bandName: v.bandName || "",
-				bandExistingImage: v.bandExistingImage || (v.band?.image) || undefined,
+				bandExistingImage: v.bandImage || v.bandExistingImage || (v.band?.image) || undefined,
+				bandExistingImagePublicId: v.bandImagePublicId || v.bandExistingImagePublicId || undefined,
 			}));
 		}
 		return [];
@@ -571,6 +573,7 @@ export default function AdminProductModal({ mode, initialData, onClose, onSucces
 				variantIndex: v.variantIndex,
 				bandName: v.bandName || undefined,
 				bandExistingImage: v.bandExistingImage || undefined,
+				bandExistingImagePublicId: v.bandExistingImagePublicId || undefined,
 			}));
 			if (processedVariants.length > 0) {
 				formData.append("variants", JSON.stringify(processedVariants));
@@ -2320,7 +2323,7 @@ export default function AdminProductModal({ mode, initialData, onClose, onSucces
 																				alt="Band"
 																				style={{ width: 42, height: 42, objectFit: "cover", borderRadius: 6, border: "1px solid #d4d4c8" }}
 																			/>
-																			<button type="button" onClick={() => { updateVariant(idx, "bandImageFile", null); updateVariant(idx, "bandExistingImage", undefined); }}
+																			<button type="button" onClick={() => { updateVariant(idx, "bandImageFile", null); updateVariant(idx, "bandExistingImage", undefined); updateVariant(idx, "bandExistingImagePublicId", undefined); }}
 																				style={{ background: "#ffebee", color: "#c62828", border: "none", borderRadius: 4, padding: "2px 6px", cursor: "pointer", fontSize: 11 }}>
 																				Remove
 																			</button>

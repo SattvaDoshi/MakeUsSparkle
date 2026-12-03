@@ -1002,7 +1002,7 @@ const heroLink = safeHref(content?.link);
           width: max-content;
           animation: bsMarquee 28s linear infinite;
         }
-        .bs-marquee-track:hover { animation-play-state: paused; }
+        @media(hover:hover){.bs-marquee-track:hover{ animation-play-state: paused; }}
         @keyframes bsMarquee {
           from { transform: translateX(0); }
           to   { transform: translateX(-50%); }
@@ -1177,6 +1177,8 @@ const heroLink = safeHref(content?.link);
           gap: 14px;
           overflow-x: auto;
           padding: 0 16px;
+          scroll-padding-left: 16px;
+          scroll-padding-right: 16px;
           scroll-snap-type: x proximity;
           scrollbar-width: none;
           -webkit-overflow-scrolling: touch;
@@ -1211,7 +1213,7 @@ const heroLink = safeHref(content?.link);
         }
 
         .cat-img img { object-fit: cover; transition: transform 0.4s ease; }
-        .cat-card:hover .cat-img img { transform: scale(1.06); }
+        @media(hover:hover){.cat-card:hover .cat-img img{ transform: scale(1.06); }}
 
         .cat-name {
           display: block;
@@ -1248,6 +1250,8 @@ const heroLink = safeHref(content?.link);
             overflow-x: auto;
             justify-content: flex-start;
             padding: 0 20px;
+            scroll-padding-left: 20px;
+            scroll-padding-right: 20px;
           }
           .cat-card {
             flex: 0 0 130px;

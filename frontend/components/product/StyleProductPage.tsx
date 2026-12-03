@@ -2,30 +2,17 @@
 
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { FILTER_TABS } from '@/lib/products';
-import { fetchCatalogProducts, fetchCatalogStyles, slugifyCatalog, type CatalogProduct } from '@/lib/catalogApi';
+import { fetchCatalogProducts, peekCatalogProducts, fetchCatalogStyles, slugifyCatalog, type CatalogProduct } from '@/lib/catalogApi';
 import SortFilter, { sortProducts, type SortOption } from '@/components/ui/SortFilter';
+import { readPlpSnapshot, usePlpRestore } from '@/lib/usePlpRestore';
 import ProductCard from '@/components/product/ProductCard';
+import { STYLE_LABELS } from '@/lib/styleLabels';
 import styles from './ProductListing.module.css';
 
 type Product = CatalogProduct;
 const PAGE = 16;
 
-const STYLE_LABELS: Record<string, { name: string; tagline: string; sub: string }> = {
-  'soft-girl':        { name: 'Soft Girl',        tagline: 'Bloom Into You',     sub: 'Soft. Sweet. Eternal.'       },
-  'glam-look':        { name: 'Glam Look',        tagline: 'Own The Room',       sub: 'Gilded. Bold. Unapologetic.' },
-  'island-girl':      { name: 'Island Girl',      tagline: 'Salt & Spirit',      sub: 'Breezy. Free. Sun-kissed.'   },
-  'office-jewellery': { name: 'Office Jewellery', tagline: 'Quiet Authority',    sub: 'Refined. Subtle. Powerful.'  },
-  'maximalist':       { name: 'Maximalist',       tagline: 'More Is More',       sub: 'Loud. Layered. Limitless.'   },
-  'fairy-coded':      { name: 'Fairy Coded',      tagline: 'Enchant Everything', sub: 'Whimsical. Magical. Rare.'    },
-  'men-street-edge':  { name: 'Street Edge',      tagline: 'Street Edge',        sub: 'Bold. Raw. Unapologetic.'    },
-  'men-corporate':    { name: 'Corporate Sharp',  tagline: 'Corporate Sharp',    sub: 'Refined. Sleek. Precise.'    },
-  'men-island':       { name: 'Island King',      tagline: 'Island King',        sub: 'Laid-back. Sun-kissed.'       },
-  'men-minimal':      { name: 'Minimal Stack',    tagline: 'Minimal Stack',      sub: 'Clean. Intentional. Strong.' },
-  'men-rocker':       { name: 'Rocker Noir',      tagline: 'Rocker Noir',        sub: 'Dark. Sharp. Rebellious.'    },
-  'men-gold':         { name: 'Gold Royalty',     tagline: 'Gold Royalty',       sub: 'Rich. Heavy. Statement.'     },
-};
-
-const DEFAULT_LABEL = { name: 'Collection', tagline: 'Curated For You', sub: '' };
+const DEFAULT_LABEL = { name: 'Collection', eyebrow: 'Curated For You', caption: '' };
 const ALL_STYLE_IDS = Object.keys(STYLE_LABELS);
 
 function resolveStyleId(raw: string | undefined | null): string {
@@ -44,35 +31,44 @@ function resolveStyleId(raw: string | undefined | null): string {
 export default function StyleProductPage({ styleId = 'soft-girl' }: { styleId?: string }) {
   const sid = resolveStyleId(styleId);
   const [label, setLabel] = useState(STYLE_LABELS[sid] ?? DEFAULT_LABEL);
-  const [sort, setSort] = useState<SortOption>('default');
-  const [filter, setFilter] = useState('all');
-  const [allProducts, setAllProducts] = useState<Product[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [visible, setVisible] = useState(PAGE);
+  // Hold back the eyebrow/caption until the admin-set text has loaded so old text never flashes first.
+  const [labelReady, setLabelReady] = useState(false);
+  // Back from a product page: pick up filter, sort, loaded count and scroll where the shopper left off.
+  const [initialSnap] = useState(() => readPlpSnapshot<{ count: number; filter: string; sort: SortOption }>());
+  const [sort, setSort] = useState<SortOption>(initialSnap?.sort || 'default');
+  const [filter, setFilter] = useState(initialSnap?.filter || 'all');
+  // The catalogue is usually already in memory when coming Back: show it at once instead of re-loading.
+  const [cached] = useState(() => peekCatalogProducts() as Product[] | undefined);
+  const [allProducts, setAllProducts] = useState<Product[]>(cached ?? []);
+  const [loading, setLoading] = useState(!cached);
+  const [visible, setVisible] = useState(initialSnap ? Math.max(initialSnap.count, PAGE) : PAGE);
   const sentinel = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setLabel(STYLE_LABELS[sid] ?? DEFAULT_LABEL);
+    setLabelReady(false);
     let active = true;
     fetchCatalogStyles().then((list) => {
       if (!active) return;
       const found = list.find((s: any) => String(s.slug || slugifyCatalog(s.name)).toLowerCase() === sid);
       if (found) {
+        // Admin-set text always wins (even if blank on purpose); built-in text only fills what was never set.
         setLabel({
           name: found.name,
-          tagline: STYLE_LABELS[sid]?.tagline || 'Curated For You',
-          sub: STYLE_LABELS[sid]?.sub || 'Handpicked from our catalog.',
+          eyebrow: found.eyebrow ?? STYLE_LABELS[sid]?.eyebrow ?? 'Curated For You',
+          caption: found.caption ?? STYLE_LABELS[sid]?.caption ?? 'Handpicked from our catalog.',
         });
       }
-    }).catch(() => {});
+      setLabelReady(true);
+    }).catch(() => { if (active) setLabelReady(true); });
     return () => { active = false; };
   }, [sid]);
 
   useEffect(() => {
     let active = true;
     fetchCatalogProducts()
-      .then((p) => { if (active) { setAllProducts(p); setLoading(false); } })
-      .catch(() => { if (active) { setAllProducts([]); setLoading(false); } });
+      .then((p) => { if (active) { setAllProducts((prev) => (cached && prev.length === p.length && prev.every((x, i) => x.id === p[i].id) ? prev : p)); setLoading(false); } })
+      .catch(() => { if (active && !cached) { setAllProducts([]); setLoading(false); } });
     return () => { active = false; };
   }, []);
 
@@ -88,11 +84,22 @@ export default function StyleProductPage({ styleId = 'soft-girl' }: { styleId?: 
     return sortProducts(list, sort);
   }, [allStyle, filter, sort]);
 
-  useEffect(() => { setVisible(PAGE); }, [sid, filter, sort]);
+  // Start over at the first page only when the filter really changes (not on mount, so a restored count survives).
+  const filterKey = `${sid}|${filter}|${sort}`;
+  const lastFilterKey = useRef(filterKey);
+  useEffect(() => {
+    if (lastFilterKey.current === filterKey) return;
+    lastFilterKey.current = filterKey;
+    setVisible(PAGE);
+  }, [filterKey]);
 
   const total = products.length;
   const shown = products.slice(0, visible);
   const hasMore = visible < total;
+  const { holdStyle, holding } = usePlpRestore(initialSnap, { count: visible, filter, sort }, !loading && allProducts.length > 0, (s) => {
+    lastFilterKey.current = `${sid}|${s.filter}|${s.sort}`;
+    setFilter(s.filter); setSort(s.sort); setVisible(Math.max(s.count, PAGE));
+  });
 
   useEffect(() => {
     const el = sentinel.current;
@@ -111,11 +118,11 @@ export default function StyleProductPage({ styleId = 'soft-girl' }: { styleId?: 
   return (
     <div className={styles.root}>
       <header className={styles.pageHeader}>
-        <span className={styles.eyebrow}>{label.tagline}</span>
+        <span className={styles.eyebrow} style={{ visibility: labelReady ? 'visible' : 'hidden' }}>{label.eyebrow || '\u00A0'}</span>
         <h1 className={styles.pageTitle}>
           {words.length > 1 ? <>{words.slice(0, -1).join(' ')} <em>{words[words.length - 1]}</em></> : <em>{label.name}</em>}
         </h1>
-        {label.sub && <p style={{ margin: 0, color: '#6f6f64', fontSize: 15 }}>{label.sub}</p>}
+        {(label.caption || !labelReady) && <p style={{ margin: 0, color: '#6f6f64', fontSize: 15, visibility: labelReady ? 'visible' : 'hidden', minHeight: '1.4em' }}>{label.caption || '\u00A0'}</p>}
       </header>
 
       <div className={styles.toolbar}>
@@ -134,7 +141,7 @@ export default function StyleProductPage({ styleId = 'soft-girl' }: { styleId?: 
         </div>
       </div>
 
-      <div className={styles.body}>
+      <div className={styles.body} style={holdStyle}>
         <div className={styles.grid}>
           {loading ? (
             Array.from({ length: 8 }).map((_, i) => (
@@ -145,7 +152,7 @@ export default function StyleProductPage({ styleId = 'soft-girl' }: { styleId?: 
                 <div className={styles.skelLine} style={{ width: '30%' }} />
               </div>
             ))
-          ) : total === 0 ? (
+          ) : holding ? null : total === 0 ? (
             <div className={styles.empty}>
               <h3>Nothing here yet</h3>
               <p>{filter !== 'all' ? 'No pieces match this filter.' : 'New pieces are on the way.'}</p>
@@ -153,7 +160,7 @@ export default function StyleProductPage({ styleId = 'soft-girl' }: { styleId?: 
             </div>
           ) : (
             shown.map((product, i) => (
-              <div key={product.id} className={styles.item} style={{ animationDelay: `${Math.min((i % PAGE) * 0.035, 0.4)}s` }}>
+              <div key={product.id} className={cached ? `${styles.item} ${styles.itemStatic}` : styles.item} style={cached ? undefined : { animationDelay: `${Math.min((i % PAGE) * 0.035, 0.4)}s` }}>
                 <ProductCard product={product} />
               </div>
             ))

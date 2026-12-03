@@ -2,8 +2,15 @@
 'use client';
 
 import { useState, useMemo, useEffect, useRef } from 'react';
+import { readPlpSnapshot, usePlpRestore } from '@/lib/usePlpRestore';
 import ProductCard from '@/components/product/ProductCard';
-import { fetchCatalogProducts, type CatalogProduct } from '@/lib/catalogApi';
+import {
+  fetchCatalogCategories,
+  fetchCatalogProducts,
+  fetchCatalogSubCategories,
+  peekCatalogProducts,
+  type CatalogProduct,
+} from '@/lib/catalogApi';
 import SortFilter, { sortProducts, type SortOption } from '@/components/ui/SortFilter';
 import styles from './ProductListing.module.css';
 export const ALL_PRODUCTS = [
@@ -375,6 +382,7 @@ export default function ProductsPage({
   products,
   productLinkBase,
   loading: propLoading,
+  instant = false,
 }: {
   type: string;
   subtype?: string;
@@ -383,16 +391,23 @@ export default function ProductsPage({
   products?: Product[];
   productLinkBase?: string;
   loading?: boolean;
+  /** The parent already had the list in memory (e.g. Back): show cards without the fade-in. */
+  instant?: boolean;
 }) {
-  const [activeTag, setActiveTag] = useState('All');
-  const [dynamicProducts, setDynamicProducts] = useState<Product[]>([]);
-  const [sort, setSort] = useState<SortOption>('default');
-  const [internalLoading, setInternalLoading] = useState(products ? false : true);
+  // Back from a product page: pick up where the shopper left off (filter, sort, how many cards were loaded, scroll).
+  const [initialSnap] = useState(() => readPlpSnapshot<{ count: number; tag: string; sort: SortOption }>());
+  const [activeTag, setActiveTag] = useState(initialSnap?.tag || 'All');
+  // Coming back (Back button) the catalogue is already in memory: show it straight away so the browser can restore
+  // the scroll position and the cards don't re-animate, then refresh quietly in the background.
+  const [cached] = useState(() => (products ? undefined : (peekCatalogProducts() as Product[] | undefined)));
+  const [dynamicProducts, setDynamicProducts] = useState<Product[]>(cached ?? []);
+  const [sort, setSort] = useState<SortOption>(initialSnap?.sort || 'default');
+  const [internalLoading, setInternalLoading] = useState(products || cached ? false : true);
   const isLoading = propLoading !== undefined ? propLoading : internalLoading;
 
   // First screen shows 16 pieces; after that more load automatically as the shopper nears the bottom.
   const ITEMS_PER_PAGE = 16;
-  const [visibleCount, setVisibleCount] = useState(ITEMS_PER_PAGE);
+  const [visibleCount, setVisibleCount] = useState(initialSnap ? Math.max(initialSnap.count, ITEMS_PER_PAGE) : ITEMS_PER_PAGE);
   const sentinelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -406,16 +421,16 @@ export default function ProductsPage({
       };
     }
 
-    setInternalLoading(true);
+    if (!cached) setInternalLoading(true);
     fetchCatalogProducts()
       .then((products) => {
         if (mounted) {
-          setDynamicProducts(products as Product[]);
+          setDynamicProducts((prev) => (cached && prev.length === (products as Product[]).length && prev.every((p, i) => p.id === (products as Product[])[i].id) ? prev : (products as Product[])));
           setInternalLoading(false);
         }
       })
       .catch(() => {
-        if (mounted) {
+        if (mounted && !cached) {
           setDynamicProducts([]);
           setInternalLoading(false);
         }
@@ -424,11 +439,27 @@ export default function ProductsPage({
     return () => {
       mounted = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [products]);
 
+  // Start over at the first page only when the filter really changes (not on mount, so a restored count survives).
+  const filterKey = `${type}|${subtype}|${gender}|${activeTag}|${sort}`;
+  const lastFilterKey = useRef(filterKey);
   useEffect(() => {
+    if (lastFilterKey.current === filterKey) return;
+    lastFilterKey.current = filterKey;
     setVisibleCount(ITEMS_PER_PAGE);
-  }, [type, subtype, gender, activeTag, sort]);
+  }, [filterKey]);
+
+  const { holdStyle, holding: holdSpace } = usePlpRestore(
+    initialSnap,
+    { count: visibleCount, tag: activeTag, sort },
+    !isLoading && dynamicProducts.length > 0,
+    (s) => {
+      lastFilterKey.current = `${type}|${subtype}|${gender}|${s.tag}|${s.sort}`;
+      setActiveTag(s.tag); setSort(s.sort); setVisibleCount(Math.max(s.count, ITEMS_PER_PAGE));
+    },
+  );
 
   const filtered = useMemo(() => {
     let list: Product[] = [...dynamicProducts];
@@ -504,12 +535,47 @@ export default function ProductsPage({
     : '';
   const pageTitle = displaySubtype ? `${displaySubtype} ${displayType}` : displayType || 'All Products';
 
+  const [headerText, setHeaderText] = useState<{ eyebrow: string; caption: string; ready: boolean }>({
+    eyebrow: 'Handcrafted · Ethically Made',
+    caption: '',
+    ready: embedded || !type,
+  });
+
+  useEffect(() => {
+    if (embedded || !type) return;
+    let live = true;
+    const slug = (subtype || type).toLowerCase();
+    Promise.all([fetchCatalogCategories(), fetchCatalogSubCategories()])
+      .then(([cats, subs]) => {
+        if (!live) return;
+        const match =
+          (subtype ? subs.find((s) => s.slug === slug) : undefined) ||
+          cats.find((c) => c.slug === slug && (!gender || !c.genderSlug || c.genderSlug === gender.toLowerCase())) ||
+          cats.find((c) => c.slug === slug) ||
+          subs.find((s) => s.slug === slug);
+        setHeaderText({
+          eyebrow: match?.eyebrow ?? 'Handcrafted · Ethically Made',
+          caption: match?.caption ?? '',
+          ready: true,
+        });
+      })
+      .catch(() => { if (live) setHeaderText((prev) => ({ ...prev, ready: true })); });
+    return () => { live = false; };
+  }, [embedded, type, subtype, gender]);
+
   return (
     <div className={`${styles.root}${embedded ? ` ${styles.embedded}` : ''}`}>
       {!embedded && (
         <header className={styles.pageHeader}>
-          <span className={styles.eyebrow}>Handcrafted · Ethically Made</span>
+          {(headerText.eyebrow || !headerText.ready) && (
+            <span className={styles.eyebrow} style={{ visibility: headerText.ready ? 'visible' : 'hidden' }}>
+              {headerText.eyebrow || '\u00A0'}
+            </span>
+          )}
           <h1 className={styles.pageTitle}>{displaySubtype ? <><em>{displaySubtype}</em> {displayType}</> : <em>{pageTitle}</em>}</h1>
+          {headerText.ready && headerText.caption && (
+            <p style={{ margin: '4px 0 0', color: 'var(--muted)', fontSize: 15 }}>{headerText.caption}</p>
+          )}
         </header>
       )}
 
@@ -536,7 +602,7 @@ export default function ProductsPage({
       </div>
 
       {/* Grid */}
-      <div className={styles.body}>
+      <div className={styles.body} style={holdStyle}>
         <div className={styles.grid}>
           {isLoading ? (
             Array.from({ length: 8 }).map((_, idx) => (
@@ -547,7 +613,7 @@ export default function ProductsPage({
                 <div className={styles.skelLine} style={{ width: '30%' }} />
               </div>
             ))
-          ) : totalItems === 0 ? (
+          ) : holdSpace ? null : totalItems === 0 ? (
             <div className={styles.empty}>
               <h3>Nothing here yet</h3>
               <p>{activeTag !== 'All' ? 'No pieces match this filter.' : 'New pieces are on the way.'}</p>
@@ -557,7 +623,7 @@ export default function ProductsPage({
             </div>
           ) : (
             shown.map((product, i) => (
-              <div key={product.id} className={styles.item} style={{ animationDelay: `${Math.min((i % ITEMS_PER_PAGE) * 0.035, 0.4)}s` }}>
+              <div key={product.id} className={cached || instant ? `${styles.item} ${styles.itemStatic}` : styles.item} style={cached || instant ? undefined : { animationDelay: `${Math.min((i % ITEMS_PER_PAGE) * 0.035, 0.4)}s` }}>
                 <ProductCard product={product} productLinkBase={productLinkBase} />
               </div>
             ))

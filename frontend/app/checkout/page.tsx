@@ -4,7 +4,9 @@ import { cdnImage } from '@/lib/cdn';
 import { CheckoutSkeleton } from '@/components/ui/PageSkeletons';
 import { INDIAN_STATES } from '@/lib/indianStates';
 import Em from "@/components/ui/Em";
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
+import { useCartStockIssues } from '@/lib/useCartStockIssues';
+import { useSheetSwipe, SHEET_GRAB_CSS } from '@/lib/useSheetSwipe';
 import Link from 'next/link';
 import { useCart, GIFT_OPTIONS } from '@/lib/cartContext';
 import { useAuth, type AuthUser } from '@/lib/authContext';
@@ -13,7 +15,7 @@ import { apiRequest } from '@/lib/api';
 
 const PAYMENT_METHODS = [
   { id: 'ONLINE', label: 'Pay Online in Full', sub: 'UPI, Credit/Debit Cards, NetBanking, Wallets via PhonePe', badge: 'Recommended' },
-  { id: 'PARTIAL_COD', label: 'Partial COD (20% Advance)', sub: 'Pay 20% advance online, pay balance on delivery · +₹80 convenience fee', badge: null },
+  { id: 'PARTIAL_COD', label: 'Partial COD (20% Advance)', sub: 'Pay 20% advance online, pay balance on delivery · +₹30 convenience fee', badge: null },
   { id: 'COD', label: 'Cash on Delivery', sub: 'Pay when your order arrives · +₹80 convenience fee', badge: null },
 ];
 
@@ -48,8 +50,22 @@ export default function CheckoutPage() {
   // Two steps: 1) where it's going and how fast, 2) how you'll pay
   const [step, setStep] = useState<1 | 2>(1);
   const [stepError, setStepError] = useState('');
+  // Every step change starts the shopper at the top of the new step. Done after the new step has rendered and as an
+  // instant jump: a smooth scroll started before the swap gets cancelled on iPhone Safari when the page height
+  // changes, which left shoppers at the bottom (order summary) with the payment options out of view.
+  const firstStep = useRef(true);
+  useEffect(() => {
+    if (firstStep.current) { firstStep.current = false; return; }
+    const id = requestAnimationFrame(() => window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior }));
+    return () => cancelAnimationFrame(id);
+  }, [step]);
+  // Problems from placing the order (price changed, out of stock, payment couldn't start…) — shown in the page, not a popup
+  const [payError, setPayError] = useState('');
+  const stockIssues = useCartStockIssues(items);
+  const stockIssueCount = Object.keys(stockIssues).length;
   const [orderPlaced, setOrderPlaced] = useState(false);
   const [showExpressPopup, setShowExpressPopup] = useState(false);
+  const { sheetRef: expressSheetRef, grabProps: expressGrab } = useSheetSwipe(() => setShowExpressPopup(false));
   const [deliveryType, setDeliveryType] = useState<'standard' | 'express'>('standard');
 
   const { user, refreshUser, isAuthenticated, loading: authLoading } = useAuth();
@@ -81,7 +97,6 @@ export default function CheckoutPage() {
   const [billingAddressError, setBillingAddressError] = useState('');
 
   const [userRewardPoints, setUserRewardPoints] = useState(0);
-  const [pointsInput, setPointsInput] = useState('');
 
   useEffect(() => {
     if (user) {
@@ -91,17 +106,10 @@ export default function CheckoutPage() {
     }
   }, [user]);
 
-  // Sync initial input if there's already points redeemed in state
-  useEffect(() => {
-    if (rewardPointsRedeemed > 0 && !pointsInput) {
-      setPointsInput(rewardPointsRedeemed.toString());
-    }
-  }, [rewardPointsRedeemed, pointsInput]);
-
   const activeGift = GIFT_OPTIONS.find(g => g.id === selectedGiftId) ?? null;
   
   const deliveryCharge = deliveryType === 'express' ? 110 : shipping;
-  const codCharge = (selectedMethod === 'COD' || selectedMethod === 'PARTIAL_COD') ? 80 : 0;
+  const codCharge = selectedMethod === 'COD' ? 80 : selectedMethod === 'PARTIAL_COD' ? 30 : 0; // keep in sync with backend pricing.service
 
   // Derive the strictest payment constraint from all cart items.
   // Priority: prepaid_only > partial_cod > cod_allowed
@@ -128,7 +136,11 @@ export default function CheckoutPage() {
 
   const baseTotal = (total - shipping) + deliveryCharge + codCharge;
   const safeRewardPointsRedeemed = rewardPointsRedeemed || 0;
-  const actualRedeemedPoints = Math.min(safeRewardPointsRedeemed, userRewardPoints, baseTotal);
+  // Points are used automatically up to what the order allows. Online and part-COD payments must leave
+  // something to pay (the server rejects a ₹0 online payment), so keep ₹1 / ₹3 back for those.
+  const maxRedeemable = Math.max(0, Math.floor(baseTotal) - (selectedMethod === 'COD' ? 0 : selectedMethod === 'PARTIAL_COD' ? 3 : 1));
+  const pointsUsable = Math.min(userRewardPoints, maxRedeemable);
+  const actualRedeemedPoints = Math.min(safeRewardPointsRedeemed, pointsUsable);
   
   const finalTotal = baseTotal - actualRedeemedPoints;
 
@@ -195,7 +207,7 @@ export default function CheckoutPage() {
       console.error(err);
       const msg = err instanceof Error ? err.message : '';
       if (/auth|token/i.test(msg)) { window.dispatchEvent(new CustomEvent('makeussparkle:auth-open', { detail: { tab: 'login' } })); setAddressError('Please sign in again to save your address.'); }
-      else alert('Failed to save address.');
+      else setAddressError('Failed to save address. Please try again.');
     }
     finally { setAddressBusy(false); }
   };
@@ -233,7 +245,7 @@ export default function CheckoutPage() {
       const newAddresses = res?.addresses || [...(user?.addresses || []), payload];
       setSelectedBillingAddressIndex(Math.max(0, newAddresses.length - 1));
       setBillingAddressForm(withAccount({ name: '', addressLine1: '', addressLine2: '', landmark: '', city: '', state: '', pincode: '', phone: '', alternativePhone: '' }));
-    } catch (err) { console.error(err); alert('Failed to save address.'); }
+    } catch (err) { console.error(err); setBillingAddressError('Failed to save address. Please try again.'); }
     finally { setBillingAddressBusy(false); }
   };
 
@@ -242,19 +254,26 @@ export default function CheckoutPage() {
     const bill = billingSameAsShipping ? ship : user?.addresses?.[selectedBillingAddressIndex];
     if (!ship) { setStepError('Please add or select a shipping address to continue.'); return; }
     if (!bill) { setStepError('Please select a billing address.'); return; }
+    if (stockIssueCount > 0) { setStepError('Some items in your cart are out of stock or over the quantity left. Please update your cart first.'); return; }
     setStepError('');
     setStep(2);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const showPayError = (msg: string) => {
+    setPayError(msg);
+    setTimeout(() => document.getElementById('ck-pay-error')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
   };
 
   const handlePay = useCallback(async () => {
-    if (!selectedMethod) return;
+    if (!selectedMethod || loading) return;
+    setPayError('');
+    if (stockIssueCount > 0) { showPayError('Some items in your cart are no longer available in the quantity you chose. Please update your cart.'); return; }
     const shippingAddress = user?.addresses?.[selectedAddressIndex] ?? null;
-    if (!shippingAddress) { alert('Please select a shipping address.'); return; }
+    if (!shippingAddress) { showPayError('Please select a shipping address.'); return; }
     const billingAddress = billingSameAsShipping
       ? shippingAddress
       : (user?.addresses?.[selectedBillingAddressIndex] ?? null);
-    if (!billingAddress) { alert('Please select a billing address.'); return; }
+    if (!billingAddress) { showPayError('Please select a billing address.'); return; }
 
     setLoading(true);
     try {
@@ -366,7 +385,7 @@ export default function CheckoutPage() {
         shippingAddress,
         billingAddress,
         isGift, selectedGiftId, giftMessage: state.giftMessage,
-        rewardPointsRedeemed,
+        rewardPointsRedeemed: actualRedeemedPoints,
       };
       if (selectedMethod === 'ONLINE' || selectedMethod === 'PARTIAL_COD') {
         const ppOrder = await apiRequest<{ success: boolean; orderId: string; merchantOrderId: string; redirectUrl: string; amount: number }>('/payment/create-order', { method: 'POST', body: JSON.stringify(orderPayload) });
@@ -385,23 +404,22 @@ export default function CheckoutPage() {
       const msg = err instanceof Error && err.message && err.message !== 'Request failed' ? err.message : 'Failed to place order. Please try again.';
       // A coupon the server can't honour would keep blocking checkout, so drop it and let them retry.
       if (discountCode && /changed/i.test(msg)) removeDiscount();
-
-      // If price or total changed, sync cart with catalog and update total
+      // If a price changed, sync the cart with the catalog so the shopper sees the refreshed total.
       if (/price.*changed/i.test(msg) || /total.*changed/i.test(msg) || /mismatch/i.test(msg) || /no longer available/i.test(msg)) {
         try {
           const syncResult = await syncCartPrices();
           if (syncResult.updated) {
-            alert(`The price of ${syncResult.updatedItems.join(', ')} has been updated to match current store pricing. Your order total has been refreshed. Please click Pay again to proceed.`);
+            showPayError(`The price of ${syncResult.updatedItems.join(', ')} has been updated to match current store pricing. Your order total is refreshed. Please tap Pay again.`);
             setLoading(false);
             return;
           }
         } catch {}
       }
 
-      alert(msg);
+      showPayError(msg);
       setLoading(false);
     }
-  }, [selectedMethod, items, finalTotal, amountToPayNow, isGift, selectedGiftId, discountCode, removeDiscount, state.giftMessage, clearCart, user, selectedAddressIndex, billingSameAsShipping, selectedBillingAddressIndex, syncCartPrices]);
+  }, [selectedMethod, items, finalTotal, amountToPayNow, isGift, selectedGiftId, discountCode, removeDiscount, state.giftMessage, clearCart, user, selectedAddressIndex, billingSameAsShipping, selectedBillingAddressIndex, loading, stockIssueCount, syncCartPrices]);
 
   if (orderPlaced) {
     return (
@@ -449,7 +467,6 @@ export default function CheckoutPage() {
           background: #ffffff;
           font-family: 'DM Sans', sans-serif;
           color: #0f1a0f;
-          margin-top: 60px;
           overflow-x: hidden;
           width: 100%;
         }
@@ -543,7 +560,7 @@ export default function CheckoutPage() {
         }
         @media (min-width: 480px) { .ck-method { gap: 14px; padding: 15px 20px; } }
         .ck-method:last-child { border-bottom: none; }
-        .ck-method:hover { background: #f5f0e8; }
+        @media(hover:hover){.ck-method:hover{ background: #f5f0e8; }}
         .ck-method.active { background: #eaf5ea; }
         .ck-method.ck-method-disabled { opacity: .45; cursor: not-allowed; pointer-events: none; }
 
@@ -639,7 +656,7 @@ export default function CheckoutPage() {
           position: relative;
           min-width: 0;
         }
-        .ck-delivery-card:hover { border-color: #4a9e40; box-shadow: 0 4px 16px rgba(45,90,39,.1); }
+        @media(hover:hover){.ck-delivery-card:hover{ border-color: #4a9e40; box-shadow: 0 4px 16px rgba(45,90,39,.1); }}
         .ck-delivery-card.active { border-color: #3a7a32; background: #f0f7f0; }
 
         .ck-dc-icon { font-size: 22px; margin-bottom: 4px; }
@@ -701,7 +718,7 @@ export default function CheckoutPage() {
         @media (min-width: 480px) { .ck-gift-cards { padding: 14px 16px 0; } }
         .ck-gift-card { position: relative; border: 2px solid rgba(45,90,39,.15); border-radius: 12px; overflow: hidden; cursor: pointer; background: #ffffff; transition: border-color .2s, box-shadow .2s, transform .15s; min-width: 0; }
         @media (min-width: 480px) { .ck-gift-card { border-radius: 14px; } }
-        .ck-gift-card:hover { border-color: #4a9e40; box-shadow: 0 4px 16px rgba(45,90,39,.12); transform: translateY(-2px); }
+        @media(hover:hover){.ck-gift-card:hover{ border-color: #4a9e40; box-shadow: 0 4px 16px rgba(45,90,39,.12); transform: translateY(-2px); }}
         .ck-gift-card.active { border-color: #3a7a32; box-shadow: 0 6px 22px rgba(45,90,39,.2); }
         .ck-gift-card img { width: 100%; aspect-ratio: 1/1; object-fit: cover; display: block; background: #ede7d9; }
         .ck-gift-card-body { padding: 8px 10px 10px; }
@@ -756,6 +773,17 @@ export default function CheckoutPage() {
         .ck-step.on > span, .ck-step.on button > span { background:#2a4736; color:#fff; }
         .ck-step.done { color:#2a4736; }
         .ck-step.done > span, .ck-step.done button > span { background:#e1ece3; color:#2a4736; }
+        .ck-steps { flex-wrap:nowrap; }
+        .ck-step { white-space:nowrap; }
+        .ck-long { font-size:inherit; }
+        @media (max-width: 480px) {
+          .ck-steps { gap:6px; font-size:12px; }
+          .ck-step { gap:6px; }
+          .ck-step button { gap:6px; }
+          .ck-step + .ck-step::before { width:14px; margin-right:0; }
+          .ck-step > span, .ck-step button > span { width:22px; height:22px; font-size:11px; }
+        }
+        @media (max-width: 380px) { .ck-long { display:none; } }
         .ck-recap { background:#fafaf6; border:1px solid #ecebe4; border-radius:14px; padding:4px 16px; margin-bottom:16px; }
         .ck-recap-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 0; }
         .ck-recap-row + .ck-recap-row { border-top:1px solid #ecebe4; }
@@ -764,6 +792,9 @@ export default function CheckoutPage() {
         .ck-recap-edit { background:none; border:0; color:#2a4736; font:inherit; font-size:13px; font-weight:600; cursor:pointer; text-decoration:underline; text-underline-offset:3px; flex-shrink:0; }
         .ck-cont-left { display:none; }
         .ck-step-error { color:#c0392b; font-size:13px; margin:0 0 10px; }
+        .ck-pay-error { display:flex; flex-direction:column; gap:4px; background:#fdf1ef; border:1px solid rgba(192,57,43,.3); color:#8c2a1f; border-radius:12px; padding:12px 14px; margin:0 0 14px; font-size:13.5px; font-weight:500; }
+        .ck-pay-error small { font-size:12.5px; font-weight:400; }
+        .ck-pay-error a { align-self:flex-start; color:#8c2a1f; font-weight:700; text-decoration:underline; font-size:12.5px; }
 
         /* ═════ Checkout refresh ═════ */
         .ck-top { border-bottom:1px solid #ecebe4; background:#fff; }
@@ -788,7 +819,7 @@ export default function CheckoutPage() {
         .ck2-card { background:#fff; border:1px solid #ecebe4; border-radius:18px; padding:18px; }
         .ck2-list { display:flex; flex-direction:column; gap:12px; margin-bottom:14px; }
         .ck2-addr { position:relative; display:flex; gap:14px; align-items:flex-start; padding:16px; border:1.5px solid #e6e4da; border-radius:14px; cursor:pointer; background:#fff; transition:border-color .2s, box-shadow .2s, background .2s; }
-        .ck2-addr:hover { border-color:#cfcbb8; }
+        @media(hover:hover){.ck2-addr:hover{ border-color:#cfcbb8; }}
         .ck2-addr.on { border-color:#2a4736; background:#fafcfa; box-shadow:0 0 0 3px rgba(42,71,54,.09); }
         .ck2-addr input { position:absolute; opacity:0; inset:0; margin:0; cursor:pointer; }
         .ck2-addr input:focus-visible + .ck2-dot { box-shadow:0 0 0 3px rgba(42,71,54,.25); }
@@ -801,7 +832,7 @@ export default function CheckoutPage() {
         .ck2-addr-phone { font-size:13px; color:#6f6f64; margin-top:2px; }
         .ck2-empty { margin:0 0 14px; font-size:14px; color:#6f6f64; }
         .ck2-add { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; padding:14px; border:1.5px dashed #b8c6bd; border-radius:14px; background:#fafcfa; color:#2a4736; font:600 14px 'DM Sans',sans-serif; cursor:pointer; transition:background .2s, border-color .2s; }
-        .ck2-add:hover { background:#f1f5f1; border-color:#2a4736; }
+        @media(hover:hover){.ck2-add:hover{ background:#f1f5f1; border-color:#2a4736; }}
         .ck2-add span { font-size:20px; line-height:1; }
         .ck2-form { margin-top:4px; }
         .ck2-form-title { font-family:'Cormorant Garamond',serif; font-size:21px; font-weight:600; margin:2px 0 14px; color:#1a1a14; }
@@ -821,10 +852,10 @@ export default function CheckoutPage() {
         .ck2-phone input { border:0; border-radius:0; box-shadow:none !important; }
         .ck2-actions { display:flex; gap:12px; margin-top:18px; }
         .ck2-btn { flex:1; height:48px; border:0; border-radius:999px; background:#2a4736; color:#fff; font:600 13px 'DM Sans',sans-serif; letter-spacing:.08em; text-transform:uppercase; cursor:pointer; transition:background .2s; }
-        .ck2-btn:hover:not(:disabled) { background:#1f3a2a; }
+        @media(hover:hover){.ck2-btn:hover:not(:disabled){ background:#1f3a2a; }}
         .ck2-btn:disabled { opacity:.6; cursor:wait; }
         .ck2-btn--ghost { background:#fff; color:#1a1a14; border:1px solid #dcdacf; }
-        .ck2-btn--ghost:hover:not(:disabled) { background:#f4f3ee; }
+        @media(hover:hover){.ck2-btn--ghost:hover:not(:disabled){ background:#f4f3ee; }}
         .ck2-check { display:flex; align-items:center; gap:10px; margin-top:16px; padding-top:16px; border-top:1px solid #ecebe4; font-size:14px; color:#1a1a14; cursor:pointer; }
         .ck2-check input { width:18px; height:18px; accent-color:#2a4736; }
         @media (max-width:639px) {
@@ -851,7 +882,7 @@ export default function CheckoutPage() {
         @media (min-width: 1024px) { .ck-pay-btn.ck-cont-right { display:flex; } .ck-step-error--right { display:block; margin-top:12px; } }
         .ck-pay-btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 16px 12px; background: linear-gradient(135deg, #2d5a27, #1a3a1a); color: white; border: none; border-radius: 14px; font-family: 'DM Sans', sans-serif; font-size: 12px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; cursor: pointer; box-shadow: 0 6px 28px rgba(45,90,39,.3); transition: all .22s; margin-top: 4px; flex-wrap: wrap; text-align: center; line-height: 1.4; }
         @media (min-width: 480px) { .ck-pay-btn { font-size: 13px; letter-spacing: .18em; padding: 18px; } }
-        .ck-pay-btn:hover:not(:disabled) { background: linear-gradient(135deg, #3a7a32, #2d5a27); transform: translateY(-1px); box-shadow: 0 8px 32px rgba(45,90,39,.36); }
+        @media(hover:hover){.ck-pay-btn:hover:not(:disabled){ background: linear-gradient(135deg, #3a7a32, #2d5a27); transform: translateY(-1px); box-shadow: 0 8px 32px rgba(45,90,39,.36); }}
         .ck-pay-btn:disabled { opacity: .45; cursor: not-allowed; }
         .ck-spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255,255,255,.3); border-top-color: white; animation: spin .7s linear infinite; flex-shrink: 0; }
         @keyframes spin { to { transform: rotate(360deg); } }
@@ -882,13 +913,23 @@ export default function CheckoutPage() {
         .ck-popup-warn { background: #fdf3f2; border: 1px solid rgba(181,52,28,.2); border-radius: 12px; padding: 12px 16px; margin-bottom: 20px; font-size: 13px; font-weight: 600; color: #5a1a0e; }
         .ck-popup-warn strong { font-weight: 800; color: #3d0e06; }
         .ck-popup-close { width: 100%; padding: 14px; background: #2d5a27; color: white; border: none; border-radius: 12px; font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; cursor: pointer; transition: background .2s; }
-        .ck-popup-close:hover { background: #3a7a32; }
+        @media(hover:hover){.ck-popup-close:hover{ background: #3a7a32; }}
+        ${SHEET_GRAB_CSS}
+        /* Phones: rises from the bottom as a sheet */
+        @media (max-width: 767px) {
+          .ck-popup-overlay { align-items: flex-end; padding: 0; }
+          .ck-popup { max-width: none; border-radius: 22px 22px 0 0; padding: 0 20px calc(22px + env(safe-area-inset-bottom)); max-height: 88dvh; overflow-y: auto; animation: ckSheetUp .34s cubic-bezier(.22,.68,0,1); box-shadow: 0 -12px 44px rgba(5,15,5,.3); }
+          @keyframes ckSheetUp { from { transform: translateY(100%); } to { transform: none; } }
+          .ck-popup .sheet-grab span { background: rgba(5,15,5,.22); }
+          .ck-popup-icon { margin-top: 4px; }
+        }
       `}</style>
 
       {/* ── Express Popup ── */}
       {showExpressPopup && (
         <div className="ck-popup-overlay" onClick={() => setShowExpressPopup(false)}>
-          <div className="ck-popup" onClick={e => e.stopPropagation()}>
+          <div ref={expressSheetRef as React.RefObject<HTMLDivElement>} className="ck-popup" onClick={e => e.stopPropagation()}>
+            <div className="sheet-grab" {...expressGrab} aria-hidden="true"><span /></div>
             <div className="ck-popup-icon"><Em c="⚡" /></div>
             <h2 className="ck-popup-title">Express Delivery</h2>
             <p className="ck-popup-body">
@@ -947,10 +988,17 @@ export default function CheckoutPage() {
           <ol className="ck-steps" aria-label="Checkout steps">
             <li className="ck-step done"><span>✓</span>Cart</li>
             <li className={`ck-step${step === 1 ? ' on' : ' done'}`}>
-              <button type="button" onClick={() => step === 2 && setStep(1)} disabled={step === 1}><span>{step === 2 ? '✓' : '1'}</span>Address &amp; delivery</button>
+              <button type="button" onClick={() => step === 2 && setStep(1)} disabled={step === 1}><span>{step === 2 ? '✓' : '1'}</span>Address<small className="ck-long"> &amp; delivery</small></button>
             </li>
             <li className={`ck-step${step === 2 ? ' on' : ''}`}><span>2</span>Payment</li>
           </ol>
+          {(payError || stockIssueCount > 0) && (
+            <div id="ck-pay-error" className="ck-pay-error" role="alert">
+              {payError || 'Some items in your cart are out of stock or over the quantity left.'}
+              {Object.values(stockIssues).map((m, i) => <small key={i}>{m}</small>)}
+              <Link href="/cart">Review cart</Link>
+            </div>
+          )}
           <div className="ck-layout">
 
             {/* ── LEFT COLUMN ── */}
@@ -1061,25 +1109,6 @@ export default function CheckoutPage() {
               </div>
               </>)}
               {step === 2 && (<>
-              <div className="ck-recap">
-                <div className="ck-recap-row">
-                  <div>
-                    <div className="ck-recap-label">Delivering to</div>
-                    <div className="ck-recap-text">
-                      {(() => { const a = user?.addresses?.[selectedAddressIndex]; return a ? `${a.name || user?.name || 'Customer'} · ${a.addressLine1 || a.fullAddress || ''}${a.city ? ', ' + a.city : ''}${a.pincode ? ' - ' + a.pincode : ''}` : '—'; })()}
-                    </div>
-                  </div>
-                  <button type="button" className="ck-recap-edit" onClick={() => { setStep(1); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Change</button>
-                </div>
-                <div className="ck-recap-row">
-                  <div>
-                    <div className="ck-recap-label">Delivery</div>
-                    <div className="ck-recap-text">{deliveryType === 'express' ? 'Express' : 'Standard'}</div>
-                  </div>
-                  <button type="button" className="ck-recap-edit" onClick={() => { setStep(1); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Change</button>
-                </div>
-              </div>
-
               <p className="ck-col-title">Payment</p>
               <div className="ck-panel" style={{ animationDelay: '.08s' }}>
                 <div className="ck-panel-head">Select Payment Method</div>
@@ -1130,6 +1159,25 @@ export default function CheckoutPage() {
                     </div>
                   );
                 })}
+              </div>
+
+              <div className="ck-recap" style={{ marginTop: 18 }}>
+                <div className="ck-recap-row">
+                  <div>
+                    <div className="ck-recap-label">Delivering to</div>
+                    <div className="ck-recap-text">
+                      {(() => { const a = user?.addresses?.[selectedAddressIndex]; return a ? `${a.name || user?.name || 'Customer'} · ${a.addressLine1 || a.fullAddress || ''}${a.city ? ', ' + a.city : ''}${a.pincode ? ' - ' + a.pincode : ''}` : '—'; })()}
+                    </div>
+                  </div>
+                  <button type="button" className="ck-recap-edit" onClick={() => setStep(1)}>Change</button>
+                </div>
+                <div className="ck-recap-row">
+                  <div>
+                    <div className="ck-recap-label">Delivery</div>
+                    <div className="ck-recap-text">{deliveryType === 'express' ? 'Express' : 'Standard'}</div>
+                  </div>
+                  <button type="button" className="ck-recap-edit" onClick={() => setStep(1)}>Change</button>
+                </div>
               </div>
 
               </>)}
@@ -1250,7 +1298,7 @@ export default function CheckoutPage() {
                 {(selectedMethod === 'COD' || selectedMethod === 'PARTIAL_COD') && (
                   <div className="ck-row">
                     <div className="ck-row-label">{selectedMethod === 'COD' ? 'COD Convenience Fee' : 'Partial COD Fee'}</div>
-                    <span className="ck-row-value">+₹80</span>
+                    <span className="ck-row-value">+₹{codCharge}</span>
                   </div>
                 )}
                 {userRewardPoints > 0 && (
@@ -1263,37 +1311,22 @@ export default function CheckoutPage() {
                         Balance: {userRewardPoints}
                       </span>
                     </div>
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      <input 
-                        type="number" 
-                        min="0" 
-                        max={Math.min(userRewardPoints, baseTotal)}
-                        value={pointsInput} 
-                        onChange={(e) => setPointsInput(e.target.value)}
-                        placeholder={`Up to ${Math.min(userRewardPoints, baseTotal)}`}
-                        style={{ flex: 1, padding: '8px 12px', border: '1.5px solid #d9cdb8', borderRadius: 8, fontSize: 12, outline: 'none' }}
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: pointsUsable > 0 ? 'pointer' : 'default', fontSize: 12.5, color: '#0f1a0f' }}>
+                      <input
+                        type="checkbox"
+                        checked={actualRedeemedPoints > 0}
+                        disabled={pointsUsable <= 0}
+                        onChange={(e) => setRewardPointsRedeemed(e.target.checked ? userRewardPoints : 0)}
+                        style={{ width: 18, height: 18, accentColor: '#2d5a27', cursor: 'inherit', flexShrink: 0 }}
                       />
-                      <button 
-                        onClick={() => {
-                          const parsedVal = parseInt(pointsInput, 10);
-                          const val = Math.max(0, Math.min(isNaN(parsedVal) ? 0 : parsedVal, userRewardPoints, baseTotal));
-                          setRewardPointsRedeemed(val);
-                          setPointsInput(val.toString());
-                        }}
-                        style={{ background: '#2d5a27', color: 'white', border: 'none', borderRadius: 8, padding: '0 16px', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
-                      >
-                        Apply
-                      </button>
-                    </div>
-                    {actualRedeemedPoints > 0 && (
-                      <div style={{ fontSize: 11, color: '#2d5a27', marginTop: 8, fontWeight: 500 }}>
-                        −₹{actualRedeemedPoints} will be deducted from your total.
-                        <button 
-                          onClick={() => { setRewardPointsRedeemed(0); setPointsInput(''); }} 
-                          style={{ background: 'none', border: 'none', color: '#c0392b', marginLeft: 10, cursor: 'pointer', textDecoration: 'underline' }}
-                        >Remove</button>
-                      </div>
-                    )}
+                      <span>
+                        {actualRedeemedPoints > 0
+                          ? <>Using <b>{actualRedeemedPoints}</b> points · <b style={{ color: '#2d5a27' }}>−₹{actualRedeemedPoints}</b> off your total</>
+                          : pointsUsable > 0
+                            ? <>Use <b>{pointsUsable}</b> points and save <b style={{ color: '#2d5a27' }}>₹{pointsUsable}</b></>
+                            : 'Points can’t be used on this order'}
+                      </span>
+                    </label>
                   </div>
                 )}
                 <div className="ck-row total">

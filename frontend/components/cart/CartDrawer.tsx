@@ -3,10 +3,14 @@
 import Em from "@/components/ui/Em";
 import { useRef, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useCart } from '@/lib/cartContext';
 import { cdnImage } from '@/lib/cdn';
 import CartUpsell from '@/components/cart/CartUpsell';
+import CartSaveWarning from '@/components/cart/CartSaveWarning';
 import { fetchCatalogProducts, type CatalogProduct } from '@/lib/catalogApi';
+import { lockScroll } from '@/lib/scrollLock';
+import { useSheetSwipe, SHEET_GRAB_CSS } from '@/lib/useSheetSwipe';
 
 /** Chosen options (colour, size, etc.) saved on a hamper piece, as readable text lines */
 function getOptionLines(customData: any): Array<[string, string]> {
@@ -24,9 +28,10 @@ function getOptionLines(customData: any): Array<[string, string]> {
 
 // ─── Main CartDrawer ──────────────────────────────────────────────────────────
 export default function CartDrawer() {
-  const { state, closeDrawer, removeItem, updateQty, itemCount, subtotal, total, autoDiscountAmount, appliedOffers, applicableOffers, toggleOfferOptOut } = useCart();
+  const { state, closeDrawer, removeItem, updateQty, itemCount, subtotal, total, autoDiscountAmount, appliedOffers } = useCart();
   const { isDrawerOpen, items } = state;
   const overlayRef = useRef<HTMLDivElement>(null);
+  const { sheetRef, grabProps } = useSheetSwipe(closeDrawer);
   const [catalog, setCatalog] = useState<CatalogProduct[]>([]);
   const FREE_SHIP = 999;
   const toFree = Math.max(0, FREE_SHIP - subtotal);
@@ -40,6 +45,17 @@ export default function CartDrawer() {
     return () => { live = false; };
   }, [isDrawerOpen, catalog.length]);
 
+  // The drawer lives in the site layout, so it survives page changes: close it whenever the page changes
+  // (back button, a link that forgot to close it) so it can never sit open over the next page.
+  const pathname = usePathname();
+  const lastPath = useRef(pathname);
+  useEffect(() => {
+    if (lastPath.current !== pathname) {
+      lastPath.current = pathname;
+      if (isDrawerOpen) closeDrawer();
+    }
+  }, [pathname, isDrawerOpen, closeDrawer]);
+
   // Close on Esc
   useEffect(() => {
     if (!isDrawerOpen) return;
@@ -50,8 +66,8 @@ export default function CartDrawer() {
 
   // Lock body scroll
   useEffect(() => {
-    document.body.style.overflow = isDrawerOpen ? 'hidden' : '';
-    return () => { document.body.style.overflow = ''; };
+    if (!isDrawerOpen) return;
+    return lockScroll();
   }, [isDrawerOpen]);
 
   return (
@@ -79,7 +95,7 @@ export default function CartDrawer() {
 
         /* ── Overlay ── */
         .drawer-overlay {
-          position: fixed; inset: 0; z-index: 500;
+          position: fixed; inset: 0; z-index: 9000; /* above PDP sticky bar (900) + floating buttons */
           background: rgba(26,31,13,0); pointer-events: none;
           transition: background .35s ease;
         }
@@ -95,7 +111,7 @@ export default function CartDrawer() {
           display: flex; flex-direction: column;
           transform: translateX(100%);
           transition: transform .4s cubic-bezier(.22,.68,0,1.12);
-          z-index: 501;
+          z-index: 9001;
           box-shadow: -8px 0 48px rgba(26,31,13,.18);
           font-family: 'Jost', sans-serif; color: var(--ink);
         }
@@ -121,7 +137,7 @@ export default function CartDrawer() {
           cursor: pointer; display: flex; align-items: center; justify-content: center;
           color: var(--mist); transition: all .2s;
         }
-        .drawer-close:hover { border-color: var(--olive-400); color: var(--olive-600); background: var(--olive-50); }
+        @media(hover:hover){.drawer-close:hover{ border-color: var(--olive-400); color: var(--olive-600); background: var(--olive-50); }}
 
         /* ── Progress wrapper ── */
         .dp-section {
@@ -148,7 +164,7 @@ export default function CartDrawer() {
           box-shadow: 0 2px 10px rgba(26,31,13,.03);
           transition: border-color .2s;
         }
-        .di-card:hover { border-color: rgba(201,168,76,.35); }
+        @media(hover:hover){.di-card:hover{ border-color: rgba(201,168,76,.35); }}
         .di-img {
           width: 78px; height: 78px; border-radius: 12px;
           object-fit: cover; flex-shrink: 0; background: var(--beige-dk);
@@ -189,7 +205,7 @@ export default function CartDrawer() {
           color: var(--mist); font-size: 20px; line-height: 1; padding: 2px 4px;
           transition: color .2s, transform .15s; border-radius: 4px;
         }
-        .di-remove:hover { color: var(--red); transform: scale(1.1); }
+        @media(hover:hover){.di-remove:hover{ color: var(--red); transform: scale(1.1); }}
         .di-qty {
           display: flex; align-items: center;
           border: 1.5px solid var(--beige-dkr); border-radius: 50px; overflow: hidden;
@@ -201,7 +217,7 @@ export default function CartDrawer() {
           display: flex; align-items: center; justify-content: center;
           transition: background .15s;
         }
-        .di-qty-btn:hover { background: var(--olive-50); }
+        @media(hover:hover){.di-qty-btn:hover{ background: var(--olive-50); }}
         .di-qty-val {
           min-width: 28px; text-align: center;
           font-size: 12.5px; font-weight: 600; color: var(--ink);
@@ -232,7 +248,7 @@ export default function CartDrawer() {
           border-bottom: 1px solid rgba(61,74,34,.2); padding-bottom: 2px;
           transition: color .2s;
         }
-        .drawer-empty-link:hover { color: var(--olive-500); }
+        @media(hover:hover){.drawer-empty-link:hover{ color: var(--olive-500); }}
 
         /* Footer */
         .drawer-foot {
@@ -254,7 +270,7 @@ export default function CartDrawer() {
           letter-spacing: .22em; text-transform: uppercase;
           text-decoration: none; cursor: pointer; transition: background .22s; width: 100%;
         }
-        .drawer-btn-cart:hover { background: var(--olive-600); }
+        @media(hover:hover){.drawer-btn-cart:hover{ background: var(--olive-600); }}
         .drawer-btn-shop {
           display: flex; align-items: center; justify-content: center;
           padding: 13px; background: transparent; color: var(--olive-600);
@@ -263,7 +279,7 @@ export default function CartDrawer() {
           letter-spacing: .18em; text-transform: uppercase;
           text-decoration: none; cursor: pointer; transition: all .2s;
         }
-        .drawer-btn-shop:hover { border-color: var(--olive-400); background: var(--olive-50); }
+        @media(hover:hover){.drawer-btn-shop:hover{ border-color: var(--olive-400); background: var(--olive-50); }}
 
         @keyframes drawerPulse {
           0%, 100% { opacity: 1; transform: scale(1); }
@@ -287,7 +303,7 @@ export default function CartDrawer() {
         .ship-fill { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg,#3d6b4f,#2a4736); transition: width .5s ease; }
         .drawer-items { gap: 14px; padding: 16px 20px 24px; }
         .di-card { border: 1px solid #ecebe4; box-shadow: none; border-radius: 16px; }
-        .di-card:hover { border-color: #dcdacf; }
+        @media(hover:hover){.di-card:hover{ border-color: #dcdacf; }}
         .di-img { width: 84px; height: 84px; }
         .di-name { font-size: 14.5px; }
         .di-low { margin-top: 5px; font-size: 11.5px; font-weight: 600; color: #b4491f; }
@@ -301,7 +317,7 @@ export default function CartDrawer() {
         .foot-save b { font-weight: 700; }
         .foot-note { margin: 8px 0 0; text-align: center; font-size: 11.5px; color: #8b8b80; }
         .drawer-btn-cart { padding: 15px; font-size: 12px; background: #1a1a14; }
-        .drawer-btn-cart:hover { background: #2a4736; }
+        @media(hover:hover){.drawer-btn-cart:hover{ background: #2a4736; }}
         .cu { margin-top: 8px; padding-top: 20px; border-top: 1px solid #ecebe4; }
         .cu-title { margin: 0; font-family: 'Cormorant Garamond', serif; font-size: 22px; font-weight: 600; color: #1a1a14; }
         .cu-title em { font-style: italic; color: #3d6b4f; }
@@ -317,7 +333,7 @@ export default function CartDrawer() {
         .cu-price b { font-weight: 600; } .cu-price s { font-size: 11px; color: #8b8b80; }
         .cu-low { font-size: 11px; font-weight: 600; color: #b4491f; }
         .cu-btn { margin-top: 4px; display: flex; align-items: center; justify-content: center; padding: 8px; border-radius: 99px; border: 1px solid #1a1a14; background: #fff; color: #1a1a14; font-family: inherit; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; text-decoration: none; cursor: pointer; transition: background .2s, color .2s; }
-        .cu-btn:hover:not(:disabled) { background: #1a1a14; color: #fff; }
+        @media(hover:hover){.cu-btn:hover:not(:disabled){ background: #1a1a14; color: #fff; }}
         .cu-btn.is-on { background: #2a4736; border-color: #2a4736; color: #fff; cursor: default; }
         @media (max-width: 480px) { .dp-section { padding: 12px 16px 14px; } .drawer-items { padding: 14px 14px 20px; } .cu-row { margin: 0 -14px; padding: 2px 14px 8px; scroll-padding-left: 14px; } }
 
@@ -337,11 +353,11 @@ export default function CartDrawer() {
         .ci-bottom { margin-top: auto; padding-top: 6px; display: flex; align-items: center; justify-content: space-between; }
         .ci-qty { display: inline-flex; align-items: center; border: 1px solid #dcdacf; border-radius: 99px; height: 30px; }
         .ci-qty button { width: 28px; height: 28px; border: 0; background: none; font-size: 15px; cursor: pointer; color: #1a1a14; border-radius: 99px; }
-        .ci-qty button:hover { background: #f4f3ee; }
+        @media(hover:hover){.ci-qty button:hover{ background: #f4f3ee; }}
         .ci-qty span { min-width: 20px; text-align: center; font-size: 13px; font-weight: 600; }
         .ci-qtyfixed { font-size: 12.5px; color: #6f6f64; }
         .ci-remove { width: 32px; height: 32px; border: 0; border-radius: 50%; background: none; color: #8b8b80; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: background .2s, color .2s; }
-        .ci-remove:hover { background: #fbeeea; color: #c0392b; }
+        @media(hover:hover){.ci-remove:hover{ background: #fbeeea; color: #c0392b; }}
         .ci-gift { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #5c4a14; background: #faf5e6; border-radius: 8px; padding: 7px 10px; }
         .ci-gift span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .ci-gift b { font-weight: 600; }
@@ -402,6 +418,23 @@ export default function CartDrawer() {
         .ci-pricebox b { font-size: 16px; font-weight: 600; color: #1a1a14; }
         .ci-pricebox s { font-size: 12px; color: #8b8b80; }
         @media (max-width: 480px) { .drawer-items { padding: 12px 14px 20px; } .ci-imgwrap { flex-basis: 76px; width: 76px; height: 96px; } }
+
+        ${SHEET_GRAB_CSS}
+        /* ── Phones: the cart rises from the bottom as a sheet ── */
+        @media (max-width: 767px) {
+          .drawer-panel {
+            top: auto; left: 0; right: 0; bottom: 0;
+            width: 100%; height: auto; max-height: 88dvh;
+            border-radius: 22px 22px 0 0;
+            transform: translateY(100%);
+            transition: transform .38s cubic-bezier(.22,.68,0,1);
+            box-shadow: 0 -12px 44px rgba(26,31,13,.24);
+            overflow: hidden;
+          }
+          .drawer-overlay.open .drawer-panel { transform: translateY(0); }
+          .drawer-panel .drawer-head { padding-top: 4px; }
+          .drawer-items { min-height: 0; }
+        }
       `}</style>
 
       <div
@@ -409,7 +442,8 @@ export default function CartDrawer() {
         className={`drawer-overlay${isDrawerOpen ? ' open' : ''}`}
         onClick={e => { if (e.target === overlayRef.current) closeDrawer(); }}
       >
-        <div className="drawer-panel" role="dialog" aria-modal="true" aria-label="Shopping cart">
+        <div ref={sheetRef as React.RefObject<HTMLDivElement>} className="drawer-panel" role="dialog" aria-modal="true" aria-label="Shopping cart">
+          <div className="sheet-grab" {...grabProps} aria-hidden="true"><span /></div>
 
           {/* ── Header ── */}
           <div className="drawer-head">
@@ -425,6 +459,8 @@ export default function CartDrawer() {
               </svg>
             </button>
           </div>
+
+          <CartSaveWarning />
 
           {/* ── Free-shipping progress ── */}
           {items.length > 0 && (
@@ -491,16 +527,16 @@ export default function CartDrawer() {
                       <div className="ci-body">
                         <div className="ci-top">
                           <Link href={href} onClick={closeDrawer} className="ci-name">{item.name}</Link>
-                          <button type="button" className="ci-remove" onClick={() => removeItem(item.id, item.colorHex)} aria-label={`Remove ${item.name}`} title="Remove">
+                          <button type="button" className="ci-remove" onClick={() => removeItem(item.cartItemId ?? item.id, item.colorHex)} aria-label={`Remove ${item.name}`} title="Remove">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18" /><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6M14 11v6" /></svg>
                           </button>
                         </div>
                         {meta.length > 0 && <div className="ci-chips">{meta.map((m) => <span key={m} className="ci-chip">{m}</span>)}</div>}
                         <div className="ci-bottom">
                           <div className="ci-qty">
-                            <button type="button" aria-label="Decrease quantity" onClick={() => item.qty <= 1 ? removeItem(item.id, item.colorHex) : updateQty(item.id, item.colorHex, item.qty - 1)}>−</button>
+                            <button type="button" aria-label="Decrease quantity" onClick={() => item.qty <= 1 ? removeItem(item.cartItemId ?? item.id, item.colorHex) : updateQty(item.cartItemId ?? item.id, item.colorHex, item.qty - 1)}>−</button>
                             <span>{item.qty}</span>
-                            <button type="button" aria-label="Increase quantity" onClick={() => updateQty(item.id, item.colorHex, item.qty + 1)}>+</button>
+                            <button type="button" aria-label="Increase quantity" onClick={() => updateQty(item.cartItemId ?? item.id, item.colorHex, item.qty + 1)}>+</button>
                           </div>
                           <div className="ci-pricebox">
                             {hasStrikethrough && <s>₹{(item.originalPrice! * item.qty).toLocaleString('en-IN')}</s>}
@@ -542,21 +578,7 @@ export default function CartDrawer() {
                 );
               })}
 
-              {/* Store offers */}
-              {applicableOffers.length > 0 && (
-                <div className="offers">
-                  <span className="offers-h">Store offers</span>
-                  {applicableOffers.map((o) => (
-                    <label key={o.id} className={`offer${o.applied ? ' on' : ''}`}>
-                      <input type="checkbox" checked={o.applied} onChange={() => toggleOfferOptOut(o.id)} />
-                      <span className="offer-t">{o.title}</span>
-                      <span className="offer-a">{o.applied ? `−₹${o.amount.toLocaleString('en-IN')}` : 'Off'}</span>
-                    </label>
-                  ))}
-                </div>
-              )}
-
-              <CartUpsell items={items} products={catalog} onNavigate={closeDrawer} />
+       <CartUpsell items={items} products={catalog} onNavigate={closeDrawer} />
             </div>
           )}
 

@@ -8,6 +8,8 @@ export interface CatalogCategory {
   image?: string;
   slug: string;
   genderSlug?: string;
+  eyebrow?: string;
+  caption?: string;
 }
 
 export interface CatalogSubCategory {
@@ -16,6 +18,8 @@ export interface CatalogSubCategory {
   image?: string;
   categoryId?: string;
   slug: string;
+  eyebrow?: string;
+  caption?: string;
 }
 
 export interface CatalogStyle {
@@ -25,6 +29,9 @@ export interface CatalogStyle {
   slug: string;
   // gender can be a string slug/id or an object returned from the backend
   gender?: string | BackendGender;
+  /** Style-page sub heading / caption set in the admin. undefined = never set (use built-in text). */
+  eyebrow?: string;
+  caption?: string;
 }
 
 export interface CatalogGender {
@@ -106,6 +113,7 @@ export interface CatalogProduct {
   sizeChartImage?: string | null;
   /** Steps to measure for the size chart */
   sizeChartSteps?: string;
+  wornPhotos?: Array<{ url: string; caption?: string }>;
   /** Per-product gift box upsell configuration. */
   giftBox?: {
     enabled: boolean;
@@ -137,6 +145,8 @@ interface BackendCategory {
   description?: string;
   image?: string;
   gender?: BackendGender | BackendMaybeRef;
+  eyebrow?: string;
+  caption?: string;
 }
 
 interface BackendSubCategory {
@@ -144,6 +154,8 @@ interface BackendSubCategory {
   name?: string;
   image?: string;
   category?: BackendMaybeRef;
+  eyebrow?: string;
+  caption?: string;
 }
 
 interface BackendStyle {
@@ -151,6 +163,8 @@ interface BackendStyle {
   name?: string;
   image?: string;
   gender?: BackendMaybeRef;
+  eyebrow?: string;
+  caption?: string;
 }
 
 interface BackendGender {
@@ -214,6 +228,8 @@ interface BackendProduct {
   perCharmPrice?: number;
   sizeChartImage?: string | null;
   sizeChartSteps?: string;
+  /** Customer photos shown in the "Worn by customers" section (empty = section hidden). */
+  wornPhotos?: Array<{ url: string; caption?: string }>;
   giftBox?: {
     enabled?: boolean;
     heading?: string;
@@ -298,6 +314,8 @@ function toCategory(item: BackendCategory): CatalogCategory {
     image: item.image,
     slug: toSlug(name),
     genderSlug,
+    eyebrow: typeof item.eyebrow === "string" ? item.eyebrow : undefined,
+    caption: typeof item.caption === "string" ? item.caption : undefined,
   };
 }
 
@@ -309,6 +327,8 @@ function toSubCategory(item: BackendSubCategory): CatalogSubCategory {
     image: item.image,
     categoryId: getRefId(item.category),
     slug: toSlug(name),
+    eyebrow: typeof item.eyebrow === "string" ? item.eyebrow : undefined,
+    caption: typeof item.caption === "string" ? item.caption : undefined,
   };
 }
 
@@ -320,6 +340,8 @@ function toStyle(item: BackendStyle): CatalogStyle {
     image: item.image,
     slug: toSlug(name),
     gender: (item.gender as any) ?? undefined,
+    eyebrow: typeof item.eyebrow === "string" ? item.eyebrow : undefined,
+    caption: typeof item.caption === "string" ? item.caption : undefined,
   };
 }
 
@@ -465,6 +487,7 @@ function normalizeProduct(
     perCharmPrice: Number(item.perCharmPrice ?? 0),
     sizeChartImage: item.sizeChartImage || null,
     sizeChartSteps: item.sizeChartSteps || "",
+    wornPhotos: Array.isArray((item as any).wornPhotos) ? (item as any).wornPhotos.filter((w: any) => w?.url).map((w: any) => ({ url: w.url, caption: w.caption || '' })) : [],
     crossProducts: Array.isArray((item as any).crossProducts)
       ? (item as any).crossProducts.map((cp: any) => ({
           _id: cp._id ? String(cp._id) : String(cp),
@@ -514,6 +537,11 @@ export function clearCatalogCache(prefix?: string) {
   for (const key of inFlightRequests.keys()) {
     if (key.startsWith(prefix)) inFlightRequests.delete(key);
   }
+}
+
+/** Last known products, even if past their short TTL. Lets a list page paint instantly (e.g. on Back) while a fresh copy loads. */
+export function peekCatalogProducts(filters: { subCategorySlug?: string } = {}): CatalogProduct[] | undefined {
+  return catalogCache.get(`products_${filters.subCategorySlug || "all"}`)?.data;
 }
 
 async function withCatalogCache<T>(
@@ -604,31 +632,35 @@ export async function fetchPromoBanners(gender?: string): Promise<any[]> {
 export async function fetchCatalogProducts(filters: { subCategorySlug?: string } = {}): Promise<CatalogProduct[]> {
   const key = `products_${filters.subCategorySlug || "all"}`;
   return withCatalogCache(key, async () => {
-    const [categories, subCategories, styles] = await Promise.all([
-      fetchCatalogCategories(),
-      fetchCatalogSubCategories(),
-      fetchCatalogStyles(),
-    ]);
+    // Start every request at once. Only a subcategory filter needs the category lists first (to turn the slug into
+    // an id); the full product list no longer waits for them, which saved a whole extra server round trip.
+    const categoriesP = fetchCatalogCategories();
+    const subCategoriesP = fetchCatalogSubCategories();
+    const stylesP = fetchCatalogStyles();
 
-  const params = new URLSearchParams();
-  if (filters.subCategorySlug) {
-    const targetSlug = toSlug(filters.subCategorySlug);
-    const matchedSubCategory = subCategories.find(
-      (subCategory) => subCategory.slug === targetSlug || toSlug(subCategory.name) === targetSlug,
-    );
-    const matchedCategory = categories.find(
-      (cat) => cat.slug === targetSlug || toSlug(cat.name) === targetSlug,
-    );
-    if (matchedSubCategory?.id) {
-      params.set("subCategory", matchedSubCategory.id);
-    } else if (matchedCategory?.id) {
-      params.set("category", matchedCategory.id);
-    }
-  }
+    const productsP = (async () => {
+      const params = new URLSearchParams();
+      if (filters.subCategorySlug) {
+        const [categories, subCategories] = await Promise.all([categoriesP, subCategoriesP]);
+        const targetSlug = toSlug(filters.subCategorySlug);
+        const matchedSubCategory = subCategories.find(
+          (subCategory) => subCategory.slug === targetSlug || toSlug(subCategory.name) === targetSlug,
+        );
+        const matchedCategory = categories.find(
+          (cat) => cat.slug === targetSlug || toSlug(cat.name) === targetSlug,
+        );
+        if (matchedSubCategory?.id) {
+          params.set("subCategory", matchedSubCategory.id);
+        } else if (matchedCategory?.id) {
+          params.set("category", matchedCategory.id);
+        }
+      }
+      return apiRequest<{ success: boolean; products?: BackendProduct[] }>(
+        `/products${params.toString() ? `?${params.toString()}` : ""}`
+      );
+    })();
 
-  const productsResponse = await apiRequest<{ success: boolean; products?: BackendProduct[] }>(
-    `/products${params.toString() ? `?${params.toString()}` : ""}`
-  );
+    const [categories, subCategories, styles, productsResponse] = await Promise.all([categoriesP, subCategoriesP, stylesP, productsP]);
 
   const categoryMap = new Map(categories.map((item) => [item.id, item]));
   const subCategoryMap = new Map(subCategories.map((item) => [item.id, item]));
@@ -666,6 +698,37 @@ export async function fetchNewArrivalsSection(gender?: string): Promise<CatalogH
       normalizeProduct(item, categoryMap, subCategoryMap, styleMap)
     ),
     isActive: true,
+  };
+}
+
+export async function fetchShelfSection(mode: string, gender?: string): Promise<{
+  eyebrow: string;
+  title: string;
+  products: CatalogProduct[];
+  collectionType?: string;
+  isActive: boolean;
+} | null> {
+  const g = gender ? String(gender).toLowerCase() : "";
+  const query = g ? `?gender=${encodeURIComponent(g)}` : "";
+  const [categories, subCategories, styles, sectionResponse] = await Promise.all([
+    fetchCatalogCategories(),
+    fetchCatalogSubCategories(),
+    fetchCatalogStyles(),
+    apiRequest<{ success: boolean; section?: BackendHomeSection & { collectionType?: string } }>(`/home-sections/shelf/${encodeURIComponent(mode)}${query}`),
+  ]);
+  const section = sectionResponse.section;
+  if (!section) return null;
+  const categoryMap = new Map(categories.map((item) => [item.id, item]));
+  const subCategoryMap = new Map(subCategories.map((item) => [item.id, item]));
+  const styleMap = new Map(styles.map((item) => [item.id, item]));
+  return {
+    eyebrow: section.eyebrow || "",
+    title: section.title || "",
+    products: (section.products || []).map((item) =>
+      normalizeProduct(item, categoryMap, subCategoryMap, styleMap)
+    ),
+    collectionType: section.collectionType,
+    isActive: section.isActive !== false,
   };
 }
 
@@ -797,6 +860,7 @@ export async function fetchOpenSection(gender?: string): Promise<CatalogOpenSect
           perCharmPrice: 0,
           sizeChartImage: p.sizeChartImage || null,
           sizeChartSteps: p.sizeChartSteps || "",
+          wornPhotos: Array.isArray((p as any).wornPhotos) ? (p as any).wornPhotos.filter((w: any) => w?.url).map((w: any) => ({ url: w.url, caption: w.caption || '' })) : [],
           giftBox: p.giftBox ? {
             enabled: p.giftBox.enabled !== false,
             heading: p.giftBox.heading || "Premium Gift Box",
@@ -1163,6 +1227,10 @@ export async function fetchOfferById(offerId: string): Promise<OfferDetail | nul
  */
 export async function fetchProductsByIds(ids: string[]): Promise<CatalogProduct[]> {
   if (!ids.length) return [];
+  // Product requests go out together with the category lists instead of after them.
+  const productReqs = ids.map((id) =>
+    apiRequest<{ success: boolean; product?: BackendProduct }>(`/products/${id}`).catch(() => null)
+  );
   const [categories, subCategories, styles] = await Promise.all([
     fetchCatalogCategories(),
     fetchCatalogSubCategories(),
@@ -1173,10 +1241,8 @@ export async function fetchProductsByIds(ids: string[]): Promise<CatalogProduct[
   const styleMap = new Map(styles.map((st) => [st.id, st]));
 
   const results = await Promise.allSettled(
-    ids.map((id) =>
-      apiRequest<{ success: boolean; product?: BackendProduct }>(`/products/${id}`)
-        .then((res) => (res.product ? normalizeProduct(res.product, catMap, subMap, styleMap) : null))
-        .catch(() => null)
+    productReqs.map((req) =>
+      req.then((res) => (res?.product ? normalizeProduct(res.product, catMap, subMap, styleMap) : null)).catch(() => null)
     )
   );
 

@@ -1,5 +1,6 @@
 'use client';
 
+import { useLater } from '@/lib/useLater';
 import Em from "@/components/ui/Em";
 import {
   useState,
@@ -10,6 +11,8 @@ import {
 } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCart } from '@/lib/cartContext';
+import { useWishlist } from '@/lib/wishlistContext';
+import { readPlpSnapshot, usePlpRestore } from '@/lib/usePlpRestore';
 import { apiRequest } from '@/lib/api';
 import Link from 'next/link';
 import { useAuth } from '@/lib/authContext';
@@ -17,8 +20,11 @@ import type { ReviewData } from '@/lib/catalogApi';
 import { CharmSelector, ChainSelector, type ChainOption } from './CharmProductDetailPage';
 import PdpGallery from './pdp/PdpGallery';
 import PdpReviews from './pdp/PdpReviews';
+import PdpShelves from './pdp/PdpShelves';
 import PdpStickyBar from './pdp/PdpStickyBar';
 import { useStickyColumns } from './pdp/useStickyColumns';
+import pdpStyles from './pdp/pdp.module.css';
+import pc from './ProductCard.module.css';
 
 const PRESET_MESSAGES = [
   { value: '', label: 'Choose a message template…' },
@@ -809,28 +815,61 @@ interface PresetComboGridProps {
   onSelect: (id: string) => void;
 }
 
+/**
+ * Combo cards reuse the shared ProductCard styles (ProductCard.module.css) so the
+ * gifts page looks the same as every other product grid. They stay buttons because
+ * selecting a combo opens it in-page rather than navigating to a product URL.
+ */
+function ComboCard({ name, image, eyebrow, badge, price, originalPrice, onClick }: {
+  name: string;
+  image: string;
+  eyebrow: string;
+  badge?: string | null;
+  price: number;
+  originalPrice?: number | null;
+  onClick: () => void;
+}) {
+  const pct = originalPrice && originalPrice > price
+    ? Math.round(((originalPrice - price) / originalPrice) * 100)
+    : 0;
+  return (
+    <button type="button" className={`${pc.card} combo-card`} onClick={onClick}>
+      <div className={pc.media}>
+        <img className={pc.img} src={safeImageSrc(image)} alt={name} loading="lazy" width={400} height={500} />
+        {badge && (
+          <div className={pc.chips}>
+            <span className={pc.chip} title={badge}>{badge}</span>
+          </div>
+        )}
+      </div>
+      <div className={pc.body}>
+        <span className={pc.eyebrow}>{eyebrow}</span>
+        <span className={pc.name}>{name}</span>
+        <div className={pc.priceRow}>
+          <span className={pc.price}>₹{price.toLocaleString('en-IN')}</span>
+          {pct > 0 && <span className={pc.was}>₹{(originalPrice as number).toLocaleString('en-IN')}</span>}
+          {pct > 0 && <span className={pc.off}>{pct}% off</span>}
+        </div>
+      </div>
+    </button>
+  );
+}
+
 function PresetComboGrid({ combos, onSelect }: PresetComboGridProps) {
   return (
     <div className="combo-grid">
-      {combos.map(c => {
-        const pct = Math.round(((c.originalPrice - c.price) / c.originalPrice) * 100);
-        return (
-          <button key={c.id} className="combo-card" onClick={() => onSelect(c.id)}>
-            <div className="combo-card-img-wrap">
-              <img src={safeImageSrc(c.image)} alt={c.name} />
-              {pct > 0 && <span className="combo-card-pct">{pct}% off</span>}
-              {c.badge && <span className="combo-card-badge">{c.badge}</span>}
-            </div>
-            <div className="combo-card-body">
-              <span className="combo-card-name">{c.name}</span>
-              <div className="combo-card-price-row">
-                <span className="combo-card-price">₹{c.price.toLocaleString('en-IN')}</span>
-                {pct > 0 && <span className="combo-card-original">₹{c.originalPrice.toLocaleString('en-IN')}</span>}
-              </div>
-            </div>
-          </button>
-        );
-      })}
+      {combos.map(c => (
+        <ComboCard
+          key={c.id}
+          name={c.name}
+          image={c.image}
+          eyebrow="Gift Set"
+          badge={c.badge}
+          price={c.price}
+          originalPrice={c.originalPrice}
+          onClick={() => onSelect(c.id)}
+        />
+      ))}
     </div>
   );
 }
@@ -844,20 +883,15 @@ function CustomSlotGrid({ slots, onSelect }: CustomSlotGridProps) {
   return (
     <div className="combo-grid">
       {slots.map(s => (
-        <button key={s.id} className="combo-card" onClick={() => onSelect(s.id)}>
-          <div className="combo-card-img-wrap">
-            <img src={safeImageSrc(s.image)} alt={s.name} />
-            {s.badge && <span className="combo-card-badge">{s.badge}</span>}
-          </div>
-          <div className="combo-card-body">
-            <span className="combo-card-name">{s.name}</span>
-            <p className="combo-card-tagline">{s.tagline}</p>
-            <div className="combo-card-price-row">
-              <span className="combo-card-price">₹{s.fixedPrice.toLocaleString('en-IN')}</span>
-              <span className="combo-card-items-tag">{s.maxItems} pieces</span>
-            </div>
-          </div>
-        </button>
+        <ComboCard
+          key={s.id}
+          name={s.name}
+          image={s.image}
+          eyebrow={`Pick ${s.maxItems} pieces`}
+          badge={s.badge}
+          price={s.fixedPrice}
+          onClick={() => onSelect(s.id)}
+        />
       ))}
     </div>
   );
@@ -873,7 +907,7 @@ interface PresetHamperSectionProps {
   onComboVariantChange: (v: ProductVariant) => void;
   /** PATCH-style: only pass the fields that changed — they are merged into that product's existing state. */
   onVariantChange: (pid: string, patch: ProductVariant) => void;
-  onAddToCart: (combo: PresetCombo) => void;
+  onAddToCart: (combo: PresetCombo, buyNow?: boolean) => void;
   cartAdded: boolean;
   onBack: () => void;
 }
@@ -883,6 +917,7 @@ const TAG_ICON = (
 );
 
 function PresetHamperSection({ combo, variants, comboVariant, onComboVariantChange, onVariantChange, onAddToCart, cartAdded, onBack }: PresetHamperSectionProps) {
+  const { toggleItem, isWished } = useWishlist();
   const [showValidation, setShowValidation] = useState(false);
   const [activeComboImgIdx, setActiveComboImgIdx] = useState(0);
   const [lightboxImg, setLightboxImg] = useState<string | null>(null);
@@ -956,17 +991,41 @@ function PresetHamperSection({ combo, variants, comboVariant, onComboVariantChan
   const incompleteProducts = products.filter(p => !isProductSelectionComplete(p, variants[p.id] || {}));
   const canAddToCart = incompleteProducts.length === 0;
 
-  const handleAddToCartClick = () => {
+  const handleAddToCartClick = (buyNow = false) => {
     if (!canAddToCart) {
       setShowValidation(true);
       const el = document.getElementById(`hamper-piece-${incompleteProducts[0].id}`);
       el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
-    onAddToCart(combo);
+    onAddToCart(combo, buyNow);
   };
 
   const comboUploaded = comboVariant.uploadedImagesBase64 || (comboVariant.uploadedImageBase64 ? [comboVariant.uploadedImageBase64] : []);
+
+  const comboNumericId = useMemo(() => {
+    const s = `combo:${combo.id}`;
+    let hash = 0;
+    for (let i = 0; i < s.length; i++) {
+      hash = (hash << 5) - hash + s.charCodeAt(i);
+      hash |= 0;
+    }
+    return Math.abs(hash) || 1;
+  }, [combo.id]);
+  const wished = isWished(comboNumericId);
+  const handleWishToggle = () => {
+    toggleItem({
+      id: comboNumericId,
+      name: combo.name,
+      price: currentPrice,
+      originalPrice: currentOriginalPrice > currentPrice ? currentOriginalPrice : null,
+      image: (allComboImages[0] as string) || safeImageSrc(combo.image) || '',
+      category: 'Curated Combos',
+      href: `/categories/women/curated-combos?combo=${combo.id}`,
+      colors: [],
+      badge: combo.badge ?? null,
+    });
+  };
 
   return (
     <div className="hamper-page">
@@ -985,6 +1044,11 @@ function PresetHamperSection({ combo, variants, comboVariant, onComboVariantChan
             alt={combo.name}
             chip={combo.badge || undefined}
             fallback={safeImageSrc(combo.image) || ''}
+            wish={(
+              <button type="button" className={`${pdpStyles.wishBtn}${wished ? ` ${pdpStyles.wishOn}` : ''}`} onClick={handleWishToggle} aria-label={wished ? 'Remove from wishlist' : 'Add to wishlist'} aria-pressed={wished}>
+                <svg width="19" height="19" viewBox="0 0 24 24" fill={wished ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" /></svg>
+              </button>
+            )}
           />
         </div>
 
@@ -994,9 +1058,16 @@ function PresetHamperSection({ combo, variants, comboVariant, onComboVariantChan
           <p className="hamper-tagline">{combo.tagline}</p>
           <div className="hamper-price-row">
             <span className="hamper-price">₹{currentPrice.toLocaleString('en-IN')}</span>
-            {pct > 0 && <span className="hamper-original">₹{currentOriginalPrice.toLocaleString('en-IN')}</span>}
-            {pct > 0 && <span className="hamper-save-tag">Save {pct}%</span>}
+            {currentOriginalPrice > currentPrice && (
+              <>
+                <span className="hamper-original">₹{currentOriginalPrice.toLocaleString('en-IN')}</span>
+                <span className="hamper-save-tag">
+                  Save ₹{Math.round(currentOriginalPrice - currentPrice).toLocaleString('en-IN')}{pct > 0 ? ` · ${pct}% off` : ''}
+                </span>
+              </>
+            )}
           </div>
+          <p className="hp-tax">Inclusive of all taxes</p>
 
           {combo.pricingVariants && combo.pricingVariants.length > 0 && (
             <PricingTierSelector
@@ -1289,10 +1360,13 @@ function PresetHamperSection({ combo, variants, comboVariant, onComboVariantChan
           </div>
 
           <div className="hp-cta" ref={ctaRef}>
-            <button className={`hp-cta-btn${cartAdded ? ' done' : ''}${!canAddToCart ? ' hp-cta-btn-off' : ''}`} onClick={handleAddToCartClick}>
+            <button className={`hp-cta-btn${cartAdded ? ' done' : ''}${!canAddToCart ? ' hp-cta-btn-off' : ''}`} onClick={() => handleAddToCartClick()}>
               {cartAdded
                 ? <><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="20 6 9 17 4 12"/></svg>Added to cart</>
                 : <><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 01-8 0"/></svg>Add to Cart · ₹{currentPrice.toLocaleString('en-IN')}</>}
+            </button>
+            <button type="button" className="hp-buy-btn" onClick={() => handleAddToCartClick(true)}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>Buy It Now
             </button>
             {!canAddToCart && <p className="hp-cta-hint">Choose options for every piece to continue</p>}
           </div>
@@ -1302,6 +1376,7 @@ function PresetHamperSection({ combo, variants, comboVariant, onComboVariantChan
       </div>
 
       <ComboReviews comboId={combo.id} />
+      <PdpShelves product={{ sourceId: combo.id }} />
 
       <PdpStickyBar
         show={showSticky}
@@ -1310,7 +1385,7 @@ function PresetHamperSection({ combo, variants, comboVariant, onComboVariantChan
         price={currentPrice}
         original={pct > 0 ? currentOriginalPrice : null}
         soldOut={false}
-        onAdd={handleAddToCartClick}
+        onAdd={() => handleAddToCartClick()}
       />
       {lightboxImg && <ImageLightbox src={lightboxImg} onClose={() => setLightboxImg(null)} />}
     </div>
@@ -1328,7 +1403,7 @@ interface CustomBuilderSectionProps {
   onComboVariantChange: (v: ProductVariant) => void;
   onToggle: (pid: string) => void;
   onVariantChange: (pid: string, patch: ProductVariant) => void;
-  onAddToCart: (slot: CustomComboSlot) => void;
+  onAddToCart: (slot: CustomComboSlot, buyNow?: boolean) => void;
   cartAdded: boolean;
   onBack: () => void;
   gender?: string;
@@ -1582,6 +1657,7 @@ function CustomBuilderSection({ slot, selectedIds, variants, comboVariant, onCom
       <div className="hamper-divider" style={{ marginTop: 24 }} />
       <ComboExtras description={slot.description} />
       <ComboReviews comboId={slot.id} />
+      <PdpShelves product={{ sourceId: slot.id }} />
 
       {expanded && selectedProducts.length > 0 && (
         <div className="builder-drawer">
@@ -1620,6 +1696,9 @@ function CustomBuilderSection({ slot, selectedIds, variants, comboVariant, onCom
           <button className={`builder-sticky-cart${cartAdded ? ' done' : ''}`} disabled={!canAddToCart} onClick={() => onAddToCart(slot)}>
             {cartAdded ? 'Added' : 'Add to Cart'}
           </button>
+          <button className="builder-sticky-buy" disabled={!canAddToCart} onClick={() => onAddToCart(slot, true)}>
+            Buy Now
+          </button>
         </div>
       </div>
       {lightboxImg && <ImageLightbox src={lightboxImg} onClose={() => setLightboxImg(null)} />}
@@ -1630,8 +1709,16 @@ function CustomBuilderSection({ slot, selectedIds, variants, comboVariant, onCom
 /* ─────────────────────────────────────────────────────────────
    PAGE
 ───────────────────────────────────────────────────────────── */
+type ComboPickState = {
+  presetVariants: Record<string, ProductVariant>;
+  slotSelections: Record<string, string[]>;
+  slotVariants: Record<string, Record<string, ProductVariant>>;
+  comboVariants: Record<string, ProductVariant>;
+};
+
 export default function CuratedCombosPage({ gender = 'women' }: { gender?: string }) {
   const { addItem } = useCart();
+  const later = useLater();
 
   const [mode, setMode] = useState<'preset' | 'custom'>('preset');
 
@@ -1641,15 +1728,26 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
 
   const [selectedComboId, setSelectedComboId] = useState<string>('');
   const [presetView, setPresetView] = useState<'grid' | 'detail'>('grid');
-  const [presetVariants, setPresetVariants]   = useState<Record<string, ProductVariant>>({});
+  // Back from a piece's page: keep what the shopper already picked (pieces in the box, their options) and the scroll spot.
+  const [initialSnap] = useState(() => readPlpSnapshot<ComboPickState>());
+  const [presetVariants, setPresetVariants]   = useState<Record<string, ProductVariant>>(initialSnap?.presetVariants ?? {});
   const [presetCartAdded, setPresetCartAdded] = useState<Record<string, boolean>>({});
 
   const [selectedSlotId, setSelectedSlotId]   = useState<string>('');
   const [customView, setCustomView] = useState<'grid' | 'detail'>('grid');
-  const [slotSelections, setSlotSelections] = useState<Record<string, string[]>>({});
-  const [slotVariants, setSlotVariants] = useState<Record<string, Record<string, ProductVariant>>>({});
+  const [slotSelections, setSlotSelections] = useState<Record<string, string[]>>(initialSnap?.slotSelections ?? {});
+  const [slotVariants, setSlotVariants] = useState<Record<string, Record<string, ProductVariant>>>(initialSnap?.slotVariants ?? {});
   const [customCartAdded, setCustomCartAdded] = useState<Record<string, boolean>>({});
-  const [comboVariants, setComboVariants] = useState<Record<string, ProductVariant>>({});
+  const [comboVariants, setComboVariants] = useState<Record<string, ProductVariant>>(initialSnap?.comboVariants ?? {});
+  const { holdStyle } = usePlpRestore(
+    initialSnap,
+    { presetVariants, slotSelections, slotVariants, comboVariants },
+    !loading,
+    (snap) => {
+      setPresetVariants(snap.presetVariants ?? {}); setSlotSelections(snap.slotSelections ?? {});
+      setSlotVariants(snap.slotVariants ?? {}); setComboVariants(snap.comboVariants ?? {});
+    },
+  );
 
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -1788,8 +1886,9 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
             setSelectedSlotId(prev => prev || loadedCustom[0].id);
           }
 
-          setSlotSelections(Object.fromEntries(loadedCustom.map(s => [s.id, []])));
-          setSlotVariants(Object.fromEntries(loadedCustom.map(s => [s.id, {}])));
+          // Empty box per slot, but keep anything already picked (restored when coming Back from a piece's page).
+          setSlotSelections(prev => ({ ...Object.fromEntries(loadedCustom.map(s => [s.id, []])), ...prev }));
+          setSlotVariants(prev => ({ ...Object.fromEntries(loadedCustom.map(s => [s.id, {}])), ...prev }));
         }
       } catch (e) {
         console.error(e);
@@ -1800,7 +1899,7 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
     loadCombos();
   }, []);
 
-  function handlePresetAddToCart(combo: PresetCombo) {
+  function handlePresetAddToCart(combo: PresetCombo, buyNow = false) {
     const cv = comboVariants[combo.id] || {};
     const charmsPriceTotal = combo.includedProducts.reduce((acc, p) => {
       const v = presetVariants[p.id];
@@ -1856,9 +1955,10 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
           };
         }),
       }],
-    });
+    }, buyNow ? false : undefined);
+    if (buyNow) { router.push('/cart'); return; }
     setPresetCartAdded(prev => ({ ...prev, [combo.id]: true }));
-    setTimeout(() => setPresetCartAdded(prev => ({ ...prev, [combo.id]: false })), 1800);
+    later(() => setPresetCartAdded(prev => ({ ...prev, [combo.id]: false })), 1800, `preset-${combo.id}`);
   }
 
   function handleSlotToggle(slotId: string, pid: string) {
@@ -1884,7 +1984,7 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
     setPresetVariants(prev => ({ ...prev, [pid]: mergeVariant(prev[pid], patch) }));
   }
 
-  function handleCustomAddToCart(slot: CustomComboSlot) {
+  function handleCustomAddToCart(slot: CustomComboSlot, buyNow = false) {
     const ids  = slotSelections[slot.id] || [];
     const vars = slotVariants[slot.id]   || {};
     const cv   = comboVariants[slot.id]  || {};
@@ -1942,9 +2042,10 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
           };
         }),
       }],
-    });
+    }, buyNow ? false : undefined);
+    if (buyNow) { router.push('/cart'); return; }
     setCustomCartAdded(prev => ({ ...prev, [slot.id]: true }));
-    setTimeout(() => setCustomCartAdded(prev => ({ ...prev, [slot.id]: false })), 1800);
+    later(() => setCustomCartAdded(prev => ({ ...prev, [slot.id]: false })), 1800, `custom-${slot.id}`);
   }
 
   const inDetail = !loading && (mode === 'preset' ? presetView === 'detail' : customView === 'detail');
@@ -1970,7 +2071,7 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
           --sage:     #8a9e6a;
           --red:      #c0392b;
           --ffd:      'Cormorant Garamond', Georgia, serif;
-          --ffb:      'DM Sans', system-ui, sans-serif;
+          --ffb:      'Jost', sans-serif;
           --shadow:   0 4px 24px rgba(26,29,13,.10);
           --shadow-lg:0 8px 40px rgba(26,29,13,.16);
 
@@ -1984,7 +2085,7 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
         }
 
         *,*::before,*::after { box-sizing: border-box; margin: 0; padding: 0; }
-        html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+        html { -webkit-text-size-adjust: 100%; }
         body { font-family: var(--ffb); background: var(--bg); color: var(--ink); overflow-x: hidden; }
         button { font-family: var(--ffb); cursor: pointer; background: transparent; border: none; }
         img { display: block; max-width: 100%; }
@@ -2004,7 +2105,7 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
         .modal-eyebrow { display:block;font-size:9px;font-weight:600;letter-spacing:.22em;text-transform:uppercase;color:var(--sage);margin-bottom:3px; }
         .modal-title { font-family:var(--ffd);font-size:1.25rem;font-weight:500;color:var(--olive);line-height:1.2; }
         .modal-close { width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--ink4);background:rgba(255,255,255,.6);transition:all .15s;flex-shrink:0;margin-left:12px;border:1px solid var(--bdr); }
-        .modal-close:hover { background:#fff;color:var(--ink); }
+        @media(hover:hover){.modal-close:hover{ background:#fff;color:var(--ink); }}
         .modal-product-strip { display:flex;align-items:center;gap:14px;padding:10px 16px;border-bottom:1px solid var(--bdr);background:#fafaf6;flex-shrink:0; }
         .modal-product-img { width:54px;height:54px;border-radius:4px;object-fit:cover;border:1px solid var(--bdr);flex-shrink:0; }
         .modal-product-name { font-size:13px;font-weight:600;color:var(--ink);margin-bottom:2px; }
@@ -2031,16 +2132,16 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
         .modal-sum-tag { font-size:11px;font-weight:500;color:var(--olive);background:rgba(255,255,255,.8);border:1px solid rgba(90,110,43,.25);padding:3px 10px;border-radius:50px; }
         .modal-footer { padding:12px 16px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--bdr);display:flex;gap:10px;flex-shrink:0;background:#fafaf6; }
         .modal-btn-skip { flex:1;font-size:10px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--ink4);border:1.5px solid var(--bdr2);border-radius:6px;padding:12px 14px;transition:all .18s;min-height:46px; }
-        .modal-btn-skip:hover { border-color:var(--ink4);color:var(--ink); }
+        @media(hover:hover){.modal-btn-skip:hover{ border-color:var(--ink4);color:var(--ink); }}
         .modal-btn-save { flex:2;display:flex;align-items:center;justify-content:center;gap:7px;font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#fff;background:var(--olive);border-radius:6px;padding:12px 18px;min-height:46px;box-shadow:0 4px 14px rgba(61,80,22,.25);transition:all .2s; }
-        .modal-btn-save:hover { background:#2e3c0e; }
+        @media(hover:hover){.modal-btn-save:hover{ background:#2e3c0e; }}
         .modal-btn-save.modal-btn-disabled { background:var(--bdr2);color:var(--ink4);box-shadow:none;cursor:not-allowed; }
 
         /* ══════════ LIGHTBOX ══════════ */
         .lightbox-backdrop { position:fixed;inset:0;z-index:1100;background:rgba(8,10,4,.86);display:flex;align-items:center;justify-content:center;padding:12px;animation:fadeIn .18s ease;cursor:zoom-out; }
         .lightbox-img { max-width:96vw;max-height:88vh;border-radius:10px;box-shadow:0 12px 48px rgba(0,0,0,.45);cursor:default;object-fit:contain; }
         .lightbox-close { position:fixed;top:14px;right:14px;z-index:1101;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;display:flex;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.25);transition:background .15s; }
-        .lightbox-close:hover { background:rgba(255,255,255,.24); }
+        @media(hover:hover){.lightbox-close:hover{ background:rgba(255,255,255,.24); }}
 
         /* ══════════ SMALL SHARED BITS ══════════ */
         .cust-compact { display:flex;flex-wrap:wrap;gap:4px;margin-top:3px; }
@@ -2051,7 +2152,7 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
         .pricing-tier-label { font-size:9px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--ink4); }
         .pricing-tier-row { display:flex;flex-wrap:wrap;gap:8px; }
         .pricing-tier-btn { display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 14px;border-radius:8px;border:1.5px solid var(--bdr2);background:var(--surf);transition:all .18s;min-width:84px;flex:1 1 calc(50% - 8px); }
-        .pricing-tier-btn:hover { border-color:var(--olive2); }
+        @media(hover:hover){.pricing-tier-btn:hover{ border-color:var(--olive2); }}
         .pricing-tier-btn.on { border-color:var(--olive);background:var(--olivedim);box-shadow:inset 0 0 0 1px var(--olive); }
         .pricing-tier-btn-name { font-size:12px;font-weight:700;color:var(--ink); }
         .pricing-tier-btn.on .pricing-tier-btn-name { color:var(--olive); }
@@ -2063,7 +2164,7 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
         .upload-tile { display:flex;flex-direction:column;gap:5px;align-items:center; }
         .upload-tile-label { font-size:11px;font-weight:600;color:#4a5c22;text-align:center;max-width:88px; }
         .upload-tile-zone { width:84px;height:84px;display:flex;align-items:center;justify-content:center;border:2px dashed var(--bdr2);border-radius:10px;cursor:pointer;transition:all .2s;background:var(--bg); }
-        .upload-tile-zone:hover { border-color:var(--olive2);background:var(--olivedim); }
+        @media(hover:hover){.upload-tile-zone:hover{ border-color:var(--olive2);background:var(--olivedim); }}
         .upload-tile-plus { font-size:26px;line-height:1;font-weight:500;color:var(--olive); }
         .upload-tile-preview { position:relative;width:84px;height:84px;border-radius:10px;overflow:hidden;background:var(--olivedim); }
         .upload-tile-preview img { width:100%;height:100%;object-fit:cover; }
@@ -2089,26 +2190,15 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
         .layout { padding-bottom:96px;width:100%; }
 
         /* ══════════ CARD GRIDS (set picker + product picker) ══════════ */
-        .combo-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-width:1360px;margin:0 auto;padding:16px 14px 0;width:100%; }
-        .combo-card { background:var(--surf);border:1.5px solid var(--bdr);overflow:hidden;display:flex;flex-direction:column;text-align:left;transition:all .2s;min-width:0; }
-        .combo-card:hover { border-color:var(--olive2);transform:translateY(-3px);box-shadow:var(--shadow-lg); }
-        .combo-card-img-wrap { position:relative;aspect-ratio:4/5;overflow:hidden;background:var(--olivedim); }
-        .combo-card-img-wrap img { width:100%;height:100%;object-fit:cover;transition:transform .35s ease; }
-        .combo-card:hover .combo-card-img-wrap img { transform:scale(1.06); }
-        .combo-card-pct { position:absolute;top:8px;right:8px;font-size:9px;font-weight:700;background:var(--olive);color:#fff;padding:3px 8px;border-radius:4px; }
-        .combo-card-badge { position:absolute;top:8px;left:8px;font-size:8px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;background:rgba(255,255,255,.93);color:var(--ink);padding:3px 8px;border-radius:4px;max-width:calc(100% - 16px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
-        .combo-card-body { padding:10px;display:flex;flex-direction:column;gap:6px;flex:1;min-width:0; }
-        .combo-card-name { font-family:var(--ffd);font-size:1rem;font-weight:600;color:var(--ink);line-height:1.25;word-break:break-word; }
-        .combo-card-tagline { font-size:11px;font-weight:300;color:var(--ink7);line-height:1.55;flex:1; }
-        .combo-card-price-row { display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-top:auto; }
-        .combo-card-price { font-size:13px;font-weight:700;color:var(--olive2); }
-        .combo-card-original { font-size:11px;color:var(--ink4);text-decoration:line-through; }
-        .combo-card-items-tag { font-size:9px;font-weight:600;color:var(--olive2);background:var(--olivedim);border:1px solid rgba(90,110,43,.2);padding:2px 8px;border-radius:50px;white-space:nowrap; }
+        .combo-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;max-width:1360px;margin:0 auto;padding:16px 16px 0;width:100%; }
+        /* Combo cards use the shared ProductCard styles; this only resets the <button> wrapper. */
+        .combo-card { border:0;padding:0;margin:0;text-align:left;cursor:pointer;min-width:0;-webkit-appearance:none;appearance:none; }
+        .combo-card:focus-visible { outline:2px solid var(--olive2);outline-offset:3px; }
 
         /* ══════════ DETAIL PAGES — shared container ══════════ */
         .hamper-page, .builder-page { width:100%;max-width:var(--container);margin:0 auto;padding:14px 14px 0; }
         .hamper-back-btn { display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--olive2);margin-bottom:12px;padding:6px 0; }
-        .hamper-back-btn:hover { color:var(--olive); }
+        @media(hover:hover){.hamper-back-btn:hover{ color:var(--olive); }}
         .hamper-divider { height:1px;background:var(--bdr);margin:16px 0; }
 
         /* ── hero block: gallery + info ── */
@@ -2161,12 +2251,12 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
         .hamper-colour-swatch-row-error { box-shadow:inset 0 0 0 1.5px var(--red);border-radius:10px;padding:6px; }
         .hamper-colour-swatch { position:relative;display:flex; }
         .hamper-colour-swatch-btn { display:flex;flex-direction:column;align-items:center;gap:5px;background:transparent;border:none;padding:7px 8px;cursor:pointer;border-radius:10px;transition:background .18s,box-shadow .18s; }
-        .hamper-colour-swatch-btn:hover { background:var(--olivedim); }
+        @media(hover:hover){.hamper-colour-swatch-btn:hover{ background:var(--olivedim); }}
         .hamper-colour-swatch-btn:disabled { cursor:not-allowed; }
         .hamper-colour-swatch.out { opacity:.5; }
         .hamper-colour-swatch-img-wrap { position:relative;display:block;flex-shrink:0;width:60px;aspect-ratio:4/5;overflow:hidden;border:1.5px solid transparent;transition:all .18s; }
         .hamper-colour-swatch-img-wrap img { width:100%;height:100%;object-fit:cover; }
-        .hamper-colour-swatch-btn:hover .hamper-colour-swatch-img-wrap { border-color:var(--olive2); }
+        @media(hover:hover){.hamper-colour-swatch-btn:hover .hamper-colour-swatch-img-wrap{ border-color:var(--olive2); }}
         .hamper-colour-swatch.on .hamper-colour-swatch-btn { background:var(--olivedim);box-shadow:inset 0 0 0 1.5px var(--olive); }
         .hamper-colour-swatch.on .hamper-colour-swatch-img-wrap { border-color:var(--olive);box-shadow:0 0 0 2px rgba(61,80,22,.18); }
         .hamper-colour-swatch.sm .hamper-colour-swatch-img-wrap { width:44px; }
@@ -2175,7 +2265,7 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
         .hamper-colour-swatch.text-only .hamper-colour-swatch-btn { padding:9px 16px;border:1.5px solid var(--bdr2);border-radius:50px;min-height:40px;justify-content:center; }
         .hamper-colour-swatch.text-only.on .hamper-colour-swatch-btn { border-color:var(--olive);box-shadow:inset 0 0 0 1px var(--olive); }
         .swatch-view-link { font-size:10px;font-weight:600;letter-spacing:.02em;text-transform:none;color:var(--olive2);text-decoration:underline;text-underline-offset:2px;padding:0;margin-left:auto; }
-        .swatch-view-link:hover { color:var(--olive); }
+        @media(hover:hover){.swatch-view-link:hover{ color:var(--olive); }}
         .modal-field-label .swatch-view-link { margin-left:8px; }
 
         /* ══════════ BUILDER ══════════ */
@@ -2200,27 +2290,27 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
 
         .builder-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px; }
         .builder-card { background:var(--surf);border:1.5px solid var(--bdr);overflow:hidden;display:flex;flex-direction:column;transition:all .2s;min-width:0; }
-        .builder-card:hover:not(.disabled) { border-color:var(--olive2);transform:translateY(-3px);box-shadow:var(--shadow-lg); }
+        @media(hover:hover){.builder-card:hover:not(.disabled){ border-color:var(--olive2);transform:translateY(-3px);box-shadow:var(--shadow-lg); }}
         .builder-card.chosen { border-color:var(--gold);box-shadow:0 0 0 2px rgba(184,152,42,.15); }
         .builder-card.disabled { opacity:.5; }
         .builder-card-img-wrap { position:relative;aspect-ratio:4/5;overflow:hidden;background:var(--olivedim); }
         .builder-card-img-link { display:block;width:100%;height:100%;cursor:zoom-in; }
         .builder-card-img-link img { width:100%;height:100%;object-fit:cover;transition:transform .35s ease; }
-        .builder-card:hover:not(.disabled) .builder-card-img-link img { transform:scale(1.06); }
+        @media(hover:hover){.builder-card:hover:not(.disabled) .builder-card-img-link img{ transform:scale(1.06); }}
         .builder-card-check { position:absolute;top:8px;right:8px;width:24px;height:24px;background:var(--olive);color:#fff;display:flex;align-items:center;justify-content:center;border-radius:50%;font-size:11px;font-weight:700; }
         .builder-card-body { padding:10px 10px 12px;display:flex;flex-direction:column;gap:6px;min-width:0;flex:1; }
         .builder-card-name-link { text-decoration:none;color:inherit; }
-        .builder-card-name-link:hover .builder-card-name { color:var(--olive); }
+        @media(hover:hover){.builder-card-name-link:hover .builder-card-name{ color:var(--olive); }}
         .builder-card-name { font-family:var(--ffd);font-size:.98rem;font-weight:600;color:var(--ink);line-height:1.25;word-break:break-word; }
         .builder-card-price { font-size:12px;font-weight:600;color:var(--olive2); }
         .builder-no-cust { font-size:10px;color:var(--ink4);font-style:italic; }
         .builder-card-actions { display:flex;gap:6px;margin-top:auto; }
         .builder-edit-btn { flex:1;font-size:9px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--olive);border:1.3px solid var(--olive2);border-radius:50px;padding:9px 0;transition:all .18s; }
-        .builder-edit-btn:hover { background:var(--olive);color:#fff; }
+        @media(hover:hover){.builder-edit-btn:hover{ background:var(--olive);color:#fff; }}
         .builder-remove-btn { flex:1;font-size:9px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--ink4);border:1.3px solid var(--bdr2);border-radius:50px;padding:9px 0;transition:all .18s; }
-        .builder-remove-btn:hover { color:var(--red);border-color:var(--red); }
+        @media(hover:hover){.builder-remove-btn:hover{ color:var(--red);border-color:var(--red); }}
         .builder-add-btn { margin-top:auto;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#fff;background:var(--olive);border-radius:50px;padding:11px 0;transition:all .2s; }
-        .builder-add-btn:hover:not(:disabled) { background:#2e3c0e; }
+        @media(hover:hover){.builder-add-btn:hover:not(:disabled){ background:#2e3c0e; }}
         .builder-add-btn:disabled { opacity:.4;cursor:not-allowed;background:var(--bdr2);color:var(--ink4); }
 
         /* ══════════ STICKY BARS ══════════ */
@@ -2234,7 +2324,7 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
         .hamper-sticky-price-val { font-family:var(--ffd);font-size:1.2rem;font-weight:600;color:var(--ink); }
         .hamper-sticky-price-orig { font-size:11px;color:var(--ink4);text-decoration:line-through; }
         .hamper-sticky-btn { flex-shrink:0;display:flex;align-items:center;justify-content:center;gap:8px;font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#fff;background:var(--olive);padding:13px 20px;border-radius:50px;box-shadow:0 4px 14px rgba(61,80,22,.25);transition:all .2s;white-space:nowrap; }
-        .hamper-sticky-btn:hover { background:#2e3c0e; }
+        @media(hover:hover){.hamper-sticky-btn:hover{ background:#2e3c0e; }}
         .hamper-sticky-btn.done { background:var(--green) !important; }
         .hamper-sticky-btn.hamper-sticky-btn-disabled { background:var(--bdr2);color:var(--ink4);box-shadow:none;cursor:not-allowed; }
 
@@ -2245,7 +2335,7 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
         .builder-sticky-label { font-size:11px;font-weight:600;color:var(--ink);line-height:1.4;display:block; }
         .builder-sticky-label--done { color:var(--green); }
         .builder-sticky-cart { flex-shrink:0;font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#fff;background:var(--olive);padding:13px 18px;border-radius:50px;box-shadow:0 4px 14px rgba(61,80,22,.25);transition:all .2s;white-space:nowrap; }
-        .builder-sticky-cart:hover:not(:disabled) { background:#2e3c0e; }
+        @media(hover:hover){.builder-sticky-cart:hover:not(:disabled){ background:#2e3c0e; }}
         .builder-sticky-cart:disabled { opacity:.4;cursor:not-allowed; }
         .builder-sticky-cart.done { background:var(--green) !important; }
 
@@ -2268,7 +2358,7 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
         .charm-fixed-count-note strong { font-weight:700;color:var(--olive-600); }
         .charm-count-grid { display:flex;flex-wrap:wrap;gap:8px; }
         .charm-count-btn { width:40px;height:40px;border-radius:10px;background:#fff;border:1px solid var(--beige-dkr);font-size:14px;font-weight:500;color:var(--ink);cursor:pointer;transition:all .15s; }
-        .charm-count-btn:hover { border-color:var(--olive-400);background:var(--olive-50); }
+        @media(hover:hover){.charm-count-btn:hover{ border-color:var(--olive-400);background:var(--olive-50); }}
         .charm-count-btn.active { background:linear-gradient(135deg,rgba(201,168,76,.15),rgba(201,168,76,.05));color:#8c6b20;box-shadow:0 0 0 3px rgba(201,168,76,.15);transform:translateY(-2px);border-color:transparent; }
         .charm-summary-strip { background:linear-gradient(135deg,rgba(90,110,35,.08),rgba(201,168,76,.06));border:1px solid rgba(90,110,35,.18);border-radius:12px;padding:12px 14px; }
         .charm-summary-header { display:flex;align-items:flex-start;gap:8px;font-size:11.5px;color:var(--mist);margin-bottom:10px;line-height:1.5; }
@@ -2280,7 +2370,7 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
 
         .chain-selector-wrap { background:linear-gradient(135deg,rgba(90,110,35,.07),rgba(201,168,76,.06));border:1.5px solid rgba(90,110,35,.2);border-radius:18px;padding:14px 14px 16px;margin-bottom:16px;position:relative; }
         .chain-trigger { width:100%;display:flex;align-items:center;gap:10px;background:#fff;border:1.5px solid var(--beige-dkr);border-radius:12px;padding:7px 10px;cursor:pointer;text-align:left;transition:border-color .2s,box-shadow .2s; }
-        .chain-trigger:hover { border-color:var(--olive-400); }
+        @media(hover:hover){.chain-trigger:hover{ border-color:var(--olive-400); }}
         .chain-trigger--open { border-color:var(--olive-500);box-shadow:0 0 0 3px rgba(90,110,35,.1); }
         .chain-trigger--missing { border-color:var(--red);background:rgba(192,57,43,.04); }
         .chain-trigger-thumb { width:46px;height:46px;border-radius:8px;overflow:hidden;flex-shrink:0;background:#fff;border:1px solid rgba(61,74,34,.1);display:flex;align-items:center;justify-content:center;cursor:zoom-in;position:relative; }
@@ -2295,11 +2385,11 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
         .chain-options-panel { margin-top:10px;background:#fff;border:1.5px solid var(--beige-dkr);border-radius:16px;overflow:hidden;animation:chainPanelIn .2s ease both; }
         .chain-option-row { width:100%;display:flex;align-items:center;gap:12px;padding:8px 10px;background:#fff;border:none;border-bottom:1px solid rgba(61,74,34,.07);cursor:pointer;text-align:left;transition:background .15s; }
         .chain-option-row:last-child { border-bottom:none; }
-        .chain-option-row:hover { background:var(--olive-50); }
+        @media(hover:hover){.chain-option-row:hover{ background:var(--olive-50); }}
         .chain-option-row--active { background:rgba(201,168,76,.09); }
         .chain-option-thumb { width:68px;height:68px;border-radius:12px;overflow:hidden;flex-shrink:0;position:relative;background:#fff;border:1px solid rgba(61,74,34,.1);cursor:zoom-in; }
         .chain-option-thumb img { width:100%;height:100%;object-fit:contain;display:block;transition:transform .3s ease; }
-        .chain-option-row:hover .chain-option-thumb img { transform:scale(1.05); }
+        @media(hover:hover){.chain-option-row:hover .chain-option-thumb img{ transform:scale(1.05); }}
         .chain-option-zoom { position:absolute;bottom:4px;right:4px;width:20px;height:20px;border-radius:50%;background:rgba(26,31,13,.65);color:#fff;display:flex;align-items:center;justify-content:center; }
         .chain-option-zoom svg { width:11px;height:11px; }
         .chain-option-text { flex:1;min-width:0;display:flex;flex-direction:column;gap:2px; }
@@ -2314,7 +2404,7 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
 
         .combo-trust { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px; }
         .combo-trust-item { display:flex;flex-direction:column;align-items:center;text-align:center;padding:10px 4px;background:var(--surf);border:1px solid var(--bdr);border-radius:12px;transition:transform .2s,box-shadow .2s; }
-        .combo-trust-item:hover { transform:translateY(-3px);box-shadow:var(--shadow); }
+        @media(hover:hover){.combo-trust-item:hover{ transform:translateY(-3px);box-shadow:var(--shadow); }}
         .combo-trust-icon { width:26px;height:26px;color:var(--olive2);margin-bottom:5px; }
         .combo-trust-title { font-size:8.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--olive);margin-bottom:2px; }
         .combo-trust-sub { font-size:8px;color:var(--ink7);line-height:1.3; }
@@ -2322,7 +2412,7 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
         .combo-accordion { border-top:1px solid var(--bdr); }
         .combo-acc-item { border-bottom:1px solid var(--bdr); }
         .combo-acc-head { display:flex;align-items:center;justify-content:space-between;width:100%;padding:14px 2px;transition:background .15s; }
-        .combo-acc-head:hover { background:rgba(61,80,22,.03); }
+        @media(hover:hover){.combo-acc-head:hover{ background:rgba(61,80,22,.03); }}
         .combo-acc-head-left { display:flex;align-items:center;gap:9px;font-size:13px;font-weight:500;color:var(--ink);text-align:left; }
         .combo-acc-emoji { font-size:15px; }
         .combo-acc-chevron { color:var(--ink4);flex-shrink:0;transition:transform .32s ease; }
@@ -2346,7 +2436,7 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
         .cpol-alert { background:rgba(192,57,43,.06);border:1px solid rgba(192,57,43,.18);border-left:3px solid rgba(192,57,43,.5);border-radius:8px;padding:10px 12px;font-size:12px; }
         .cpol-alert strong { color:var(--red); }
         .cpol .cpol-link { align-self:flex-start;font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;text-decoration:none;border-bottom:1.5px solid var(--bdr2);padding-bottom:1px; }
-        .cpol .cpol-link:hover { border-color:var(--olive); }
+        @media(hover:hover){.cpol .cpol-link:hover{ border-color:var(--olive); }}
 
         .combo-delivery-label { font-size:9px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--olive2);margin-bottom:10px; }
         .combo-delivery-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px; }
@@ -2371,7 +2461,7 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
         .combo-rev-total { font-size:8px;letter-spacing:.16em;text-transform:uppercase;color:rgba(245,240,232,.7); }
         .combo-rev-bars { display:flex;flex-direction:column;gap:5px;padding:12px 14px;justify-content:center; }
         .combo-rev-bar-row { display:flex;align-items:center;gap:8px;padding:3px 5px;border-radius:6px; }
-        .combo-rev-bar-row:hover { background:rgba(61,80,22,.05); }
+        @media(hover:hover){.combo-rev-bar-row:hover{ background:rgba(61,80,22,.05); }}
         .combo-rev-bar-row.active { background:var(--golddim); }
         .combo-rev-bar-label { font-size:10px;font-weight:600;color:var(--olive2);min-width:20px;text-align:right; }
         .combo-rev-bar-track { flex:1;height:5px;background:var(--bdr);border-radius:50px;overflow:hidden; }
@@ -2540,15 +2630,17 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
         .hamper-page, .builder-page { max-width:1480px; padding:8px 16px 0; }
         .hp-crumbs { display:flex; align-items:center; gap:8px; font-size:12.5px; color:#8b8b80; padding:10px 0 12px; overflow:hidden; white-space:nowrap; }
         .hp-crumbs a, .hp-crumbs button { color:#6f6f64; text-decoration:none; background:none; border:0; padding:0; font:inherit; cursor:pointer; }
-        .hp-crumbs a:hover, .hp-crumbs button:hover { color:#1a1a14; }
+        @media(hover:hover){.hp-crumbs a:hover, .hp-crumbs button:hover{ color:#1a1a14; }}
         .hp-crumb-cur { color:#1a1a14; overflow:hidden; text-overflow:ellipsis; min-width:0; }
         .hamper-main-block { display:flex; flex-direction:column; gap:20px; }
         .hamper-main-info { min-width:0; }
         .hamper-eyebrow { display:inline-block; font-size:10px; font-weight:600; letter-spacing:.16em; color:#9a7a2e; background:rgba(201,168,76,.14); padding:4px 10px; border-radius:6px; margin-bottom:10px; }
         .hamper-title { font-family:'Cormorant Garamond',serif; font-size:clamp(2rem,5vw,3rem); font-weight:600; line-height:1.05; color:#1a1a14; margin:0 0 8px; }
         .hamper-tagline { color:#6f6f64; font-size:14.5px; }
-        .hamper-price { font-size:2rem; font-weight:700; color:#1a1a14; }
-        .hamper-save-tag { color:#2a4736; background:#eaf2ec; }
+        .hamper-price-row { margin-bottom:2px; gap:10px; }
+        .hamper-price { font-size:2rem; font-weight:700; color:#1a1a14; line-height:1.1; }
+        .hamper-save-tag { display:inline-flex; align-items:center; background:#e8f3ec; color:#1f5a38; border:1px solid #cfe3d6; border-radius:99px; padding:4px 11px; font-size:12px; font-weight:600; letter-spacing:.01em; text-transform:none; white-space:nowrap; }
+        .hp-tax { font-size:12px; color:#8b8b80; margin:0 0 8px; line-height:1.3; }
         .hamper-description { font-size:14.5px; color:#3a3a32; line-height:1.7; }
         .hp-block { margin-top:22px; padding-top:22px; border-top:1px solid #ecebe4; display:flex; flex-direction:column; gap:16px; }
         .hp-block .hamper-section-label-row { margin:0; }
@@ -2566,44 +2658,85 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
         .hamper-colour-swatch.on .hamper-colour-swatch-label { color:#2a4736; }
         .hamper-piece-field-label em { color:#2a4736; }
         .hp-cta { margin-top:22px; }
-        .hp-cta-btn { width:100%; display:flex; align-items:center; justify-content:center; gap:10px; padding:17px; border:0; border-radius:999px; background:#2a4736; color:#fff; font-family:inherit; font-size:12.5px; font-weight:600; letter-spacing:.16em; text-transform:uppercase; cursor:pointer; transition:background .2s, transform .15s; }
-        .hp-cta-btn:hover { background:#1f3a2a; }
+        .hp-cta-btn { width:100%; display:flex; align-items:center; justify-content:center; gap:9px; padding:17px 14px; border:0; border-radius:999px; background:#2a4736; color:#fff; font-family:inherit; font-size:12px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; white-space:nowrap; cursor:pointer; transition:background .2s, transform .15s; }
+        @media(hover:hover){.hp-cta-btn:hover{ background:#1f3a2a; }}
+        @media(max-width:420px){
+          .hp-cta-btn { gap:6px; padding-left:10px; padding-right:10px; letter-spacing:.05em; }
+          .hp-cta-btn svg { display:none; }
+        }
         .hp-cta-btn:active { transform:scale(.99); }
         .hp-cta-btn.done { background:#1a1a14; }
         .hp-cta-btn-off { background:#1a1a14; }
+        .hp-buy-btn { width:100%; margin-top:10px; display:flex; align-items:center; justify-content:center; gap:10px; padding:16px; border:0; border-radius:999px; background:#b8982a; color:#fff; font-family:inherit; font-size:12.5px; font-weight:600; letter-spacing:.16em; text-transform:uppercase; cursor:pointer; transition:background .2s, transform .15s; }
+        @media(hover:hover){.hp-buy-btn:hover{ background:#a08622; }}
+        .hp-buy-btn:active { transform:scale(.99); }
+        .builder-sticky-buy { flex-shrink:0;font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#fff;background:#b8982a;padding:13px 16px;border-radius:50px;white-space:nowrap;transition:all .2s; }
+        @media(hover:hover){.builder-sticky-buy:hover:not(:disabled){ background:#a08622; }}
+        .builder-sticky-buy:disabled { opacity:.4;cursor:not-allowed; }
+        @media (max-width:639px) { .builder-sticky-buy { padding:12px 10px;font-size:9px; } }
         .hp-cta-hint { margin:8px 0 0; text-align:center; font-size:12px; color:#8b8b80; }
         .combo-extras { margin-top:22px; }
         .combo-extras-grid { display:flex; flex-direction:column; gap:0; }
-        .combo-trust { display:grid; grid-template-columns:repeat(3,1fr); gap:0; border:1px solid #ecebe4; border-radius:14px; overflow:hidden; background:#fafaf6; margin:0 0 20px; }
-        .combo-trust-item { display:grid; grid-template-columns:28px 1fr; column-gap:10px; align-items:center; text-align:left; padding:14px; border:0; border-right:1px solid #ecebe4; background:none; border-radius:0; box-shadow:none; }
+        .combo-trust { display:grid; grid-template-columns:repeat(3,1fr); gap:0; border:1px solid #ecebe4; border-radius:14px; overflow:hidden; background:#fff; margin:0 0 20px; }
+        .combo-trust-item { display:grid; grid-template-columns:30px 1fr; column-gap:10px; align-items:center; text-align:left; padding:14px; border:0; border-right:1px solid #ecebe4; background:#fff; border-radius:0; box-shadow:none; }
         .combo-trust-item:last-child { border-right:0; }
-        .combo-trust-icon { grid-row:1 / span 2; width:28px; height:28px; margin:0; color:#2a4736; }
+        @media(hover:hover){.combo-trust-item:hover{ transform:none; box-shadow:none; }}
+        .combo-trust-icon { grid-row:1 / span 2; width:30px; height:30px; margin:0; color:#2a4736; }
         .combo-trust-title { font-size:11px; letter-spacing:.06em; margin:0; color:#1a1a14; }
         .combo-trust-sub { font-size:11.5px; color:#6f6f64; }
         .combo-accordion { display:flex; flex-direction:column; gap:10px; }
-        .combo-acc-item { border:1px solid #ecebe4; border-radius:14px; background:#fff; overflow:hidden; transition:border-color .2s, box-shadow .2s; }
-        .combo-acc-item--open { border-color:#cfd8cf; box-shadow:0 6px 22px rgba(26,26,20,.05); }
+        .combo-acc-item { border:1px solid #ece5cf; border-radius:14px; background:#fdfbf5; overflow:hidden; transition:border-color .2s, box-shadow .2s; }
+        @media(hover:hover){.combo-acc-item:hover{ border-color:#ddd0a4; }}
+        .combo-acc-item--open { background:#fffdf6; border-color:#d9c27a; box-shadow:0 6px 22px rgba(154,122,46,.10); }
         .combo-acc-head { padding:14px 16px; background:none; }
-        .combo-acc-head:hover { background:#fafaf6; }
+        @media(hover:hover){.combo-acc-head:hover{ background:#faf6e8; }}
         .combo-acc-head-left { font-size:15px; font-weight:500; gap:14px; color:#1a1a14; }
         .combo-acc-emoji { width:36px; height:36px; border-radius:50%; background:#f1f5f1; color:#2a4736; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; }
+        .combo-acc-item:nth-of-type(4n+1) .combo-acc-emoji { background:#e4efe7; color:#2a4736; }
+        .combo-acc-item:nth-of-type(4n+2) .combo-acc-emoji { background:#f7edcc; color:#8a6a1c; }
+        .combo-acc-item:nth-of-type(4n+3) .combo-acc-emoji { background:#f6e3df; color:#9a4a42; }
+        .combo-acc-item:nth-of-type(4n+4) .combo-acc-emoji { background:#e8e4f3; color:#5a4a8c; }
         .combo-acc-item--open .combo-acc-emoji { background:#2a4736; color:#fff; }
-        .combo-acc-chevron { width:28px; height:28px; border-radius:50%; background:#f4f3ee; color:#1a1a14; display:flex; align-items:center; justify-content:center; transform:none !important; }
-        .combo-acc-item--open .combo-acc-chevron { background:#1a1a14; color:#fff; }
+        .combo-acc-chevron { width:28px; height:28px; border-radius:50%; background:#e4efe7; color:#2a4736; display:flex; align-items:center; justify-content:center; transform:none !important; }
+        .combo-acc-item--open .combo-acc-chevron { background:#2a4736; color:#fff; }
         .combo-acc-chevron .acc-v { transition:opacity .25s, transform .25s; transform-origin:center; }
         .combo-acc-item--open .combo-acc-chevron .acc-v { opacity:0; transform:scaleY(0); }
         .combo-acc-body { padding:2px 18px 20px 66px; font-size:14px; line-height:1.75; color:#3a3a32; }
         .dlv { margin-top:22px; }
         .dlv-title { margin:0 0 12px; font-family:'Cormorant Garamond',serif; font-size:22px; font-weight:600; color:#1a1a14; }
-        .dlv-table { border:1px solid #ecebe4; border-radius:14px; overflow:hidden; background:#fff; }
-        .dlv-row { display:grid; grid-template-columns:1.25fr 1fr 1fr .7fr; align-items:center; gap:8px; padding:14px 16px; border-top:1px solid #ecebe4; font-size:14px; color:#1a1a14; }
-        .dlv-row:first-child { border-top:0; }
-        .dlv-head { background:#fafaf6; padding:10px 16px; font-size:10.5px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:#6f6f64; }
-        .dlv-name { display:flex; align-items:center; gap:10px; font-weight:600; }
-        .est-ico { width:32px; height:32px; border-radius:50%; background:#f1f5f1; color:#2a4736; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
-        .dlv-rate { font-weight:600; color:#2a4736; text-align:right; }
-        .dlv-head span:last-child { text-align:right; }
-        .dlv-free { display:flex; align-items:center; gap:10px; margin:12px 0 0; padding:12px 14px; border-radius:12px; background:#f1f5f1; color:#1f3a2a; font-size:13.5px; }
+        .dlv-table { display:grid; grid-template-columns:1fr 1fr; gap:10px; border:0; background:transparent; border-radius:0; overflow:visible; }
+        .dlv-row { display:grid; grid-template-columns:1fr auto; grid-template-areas:"name rate" "metro metro" "rest rest"; align-items:center; gap:4px 8px; padding:12px; border:1px solid #ece5cf; border-radius:14px; background:#fdfbf5; font-size:13px; color:#1a1a14; }
+        .dlv-row:first-child { border-top:1px solid #ece5cf; }
+        .dlv-row.dlv-head { display:none; }
+        .dlv-name { display:flex; align-items:center; gap:8px; font-weight:600; grid-area:name; font-size:14px; min-width:0; }
+        .est-ico { width:26px; height:26px; border-radius:50%; background:#f1f5f1; color:#2a4736; display:flex; align-items:center; justify-content:center; flex-shrink:0; font-size:13px; }
+        .dlv-row:nth-of-type(2) .est-ico { background:#e4efe7; color:#2a4736; }
+        .dlv-row:nth-of-type(3) .est-ico { background:#f7edcc; color:#8a6a1c; }
+        .dlv-rate { grid-area:rate; font-weight:600; color:#2a4736; text-align:right; font-size:14px; }
+        .dlv-cell { display:flex; justify-content:space-between; align-items:baseline; gap:6px; font-size:13px; color:#1a1a14; font-weight:500; }
+        .dlv-cell::before { content:attr(data-l); font-size:11px; font-weight:400; color:#6f6f64; letter-spacing:.01em; }
+        .dlv-cell[data-l="Metro cities"] { grid-area:metro; margin-top:6px; padding-top:8px; border-top:1px dashed #e6dcb8; }
+        .dlv-cell[data-l="Rest of India"] { grid-area:rest; }
+        .dlv-free { display:flex; align-items:center; gap:10px; margin:12px 0 0; padding:12px 14px; border-radius:12px; background:#e4efe7; border:1px solid #cfe0d3; color:#1f3a2a; font-size:13.5px; }
+        @media (max-width:639px) {
+          .combo-acc-head { padding:11px 12px; }
+          .combo-acc-emoji { width:30px; height:30px; font-size:14px; }
+          .combo-acc-head-left { font-size:14px; gap:10px; }
+          .combo-acc-chevron { width:24px; height:24px; }
+          .combo-acc-item { margin-bottom:0; }
+          .dlv { margin-top:16px; }
+          .dlv-title { font-size:19px; margin-bottom:8px; }
+          .dlv-free { margin-top:8px; padding:9px 11px; font-size:12px; gap:8px; }
+        }
+        @media (max-width:480px) {
+          .dlv-table { gap:8px; }
+          .dlv-row { padding:10px; }
+          .dlv-name { font-size:13px; gap:6px; }
+          .est-ico { width:22px; height:22px; font-size:12px; }
+          .dlv-rate { font-size:13px; }
+          .dlv-cell { font-size:12px; flex-wrap:wrap; gap:0 6px; }
+          .dlv-cell::before { font-size:10.5px; }
+        }
         body.hide-bnav .bnav { display:none !important; }
         body.hide-bnav .has-bottom-nav { padding-bottom:0 !important; }
         .hamper-page .modal-textarea, .hamper-page select.modal-textarea { width:100% !important; max-width:none !important; }
@@ -2627,10 +2760,30 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
         .builder-hint.done { color:#2a4736; font-weight:600; }
         .builder-grid { gap:16px; }
         .builder-card { border:1px solid #e6e4da; border-radius:16px; background:#fff; }
-        .builder-card:hover:not(.disabled) { border-color:#cfcbb8; box-shadow:0 10px 28px rgba(26,26,20,.08); transform:translateY(-2px); }
+        @media(hover:hover){.builder-card:hover:not(.disabled){ border-color:#cfcbb8; box-shadow:0 10px 28px rgba(26,26,20,.08); transform:translateY(-2px); }}
         .builder-card.chosen { border-color:#2a4736; box-shadow:0 0 0 3px rgba(42,71,54,.1); }
         .builder-card-check { background:#2a4736; }
         .builder-card-name { font-weight:500; }
+        /* Piece cards match the shared ProductCard look (white, image-led, no border) */
+        .builder-card { border:0; border-radius:10px; background:#fff; font-family:'Jost',sans-serif; }
+        @media(hover:hover){.builder-card:hover:not(.disabled){ border-color:transparent; box-shadow:none; transform:none; }}
+        .builder-card.chosen { border-color:transparent; box-shadow:none; }
+        .builder-card-img-wrap { border-radius:10px; background:#f4f3ee; }
+        .builder-card.chosen .builder-card-img-wrap { box-shadow:0 0 0 2px #2a4736; }
+        .builder-card-body { padding:12px 10px 10px; gap:5px; }
+        .builder-card-name { font-family:'Jost',sans-serif; font-size:14.5px; font-weight:400; line-height:1.35; letter-spacing:.005em; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; word-break:normal; }
+        .builder-card-price { font-size:16px; font-weight:600; color:#1a1a17; letter-spacing:-.01em; }
+        .builder-add-btn { background:#2a4736; }
+        @media(hover:hover){.builder-add-btn:hover:not(:disabled){ background:#1f3628; }}
+        .builder-edit-btn { color:#2a4736; border-color:#2a4736; }
+        @media(hover:hover){.builder-edit-btn:hover{ background:#2a4736; color:#fff; }}
+        @media (max-width:639px) {
+          .builder-card { border-radius:8px; }
+          .builder-card-img-wrap { border-radius:8px; }
+          .builder-card-body { padding:10px 8px 8px; gap:4px; }
+          .builder-card-name { font-size:13px; }
+          .builder-card-price { font-size:14.5px; }
+        }
         .hamper-sticky-bar, .builder-sticky-bar { left:50%; right:auto; transform:translateX(-50%); bottom:18px; width:min(860px, calc(100% - 32px)); border:1px solid #ecebe4; border-radius:18px; box-shadow:0 16px 44px rgba(26,26,20,.18); padding:10px 14px; }
         .builder-sticky-cart { background:#2a4736; border-radius:999px; }
         .builder-sticky-cart:disabled { background:#b8c6bd; }
@@ -2640,16 +2793,21 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
           .hamper-page, .builder-page { padding:8px 40px 0; }
           .hamper-main-block { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:48px; align-items:start; }
         }
+        @media (max-width:1023px) {
+          .hamper-page { padding:0; }
+          .hamper-page .hp-crumbs { padding:10px 16px; }
+          .hamper-gallery { position:static; padding:0; }
+          .hamper-main-info { padding:0 16px; }
+        }
         @media (max-width:639px) {
-          .dlv-head { display:none; }
-          .dlv-row { grid-template-columns:1fr auto; grid-template-areas:"name rate" "m m" "r r"; row-gap:4px; }
-          .dlv-name { grid-area:name; } .dlv-rate { grid-area:rate; }
-          .dlv-cell:nth-of-type(1) { grid-area:m; } .dlv-cell:nth-of-type(2) { grid-area:r; }
-          .dlv-cell::before { content:attr(data-l) ": "; color:#6f6f64; }
           .combo-acc-body { padding-left:18px; }
-          .combo-trust { grid-template-columns:1fr; }
-          .combo-trust-item { border-right:0; border-bottom:1px solid #ecebe4; }
-          .combo-trust-item:last-child { border-bottom:0; }
+          /* three across, icon over text */
+          .combo-trust { grid-template-columns:repeat(3,1fr); }
+          .combo-trust-item { display:flex; flex-direction:column; align-items:center; text-align:center; gap:3px; min-width:0; padding:10px 4px; border-right:1px solid #ecebe4; border-bottom:0; }
+          .combo-trust-item:last-child { border-right:0; }
+          .combo-trust-icon { width:22px; height:22px; margin:0; }
+          .combo-trust-title { font-size:10px; letter-spacing:.02em; line-height:1.25; }
+          .combo-trust-sub { font-size:9.5px; line-height:1.25; }
         }
       `}</style>
 
@@ -2683,7 +2841,7 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
         </div>
         </>)}
 
-        <div className="layout">
+        <div className="layout" style={holdStyle}>
           {loading ? (
             <div className="combo-grid" style={{ minHeight: '50vh', padding: '24px 16px' }} aria-busy="true" role="status" aria-label="Loading combos">
               {Array.from({ length: 4 }).map((_, i) => (

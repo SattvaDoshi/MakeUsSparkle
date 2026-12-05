@@ -7,7 +7,9 @@ export async function createPaymentOrder(req, res) {
 		res.status(201).json(result);
 	} catch (error) {
 		console.error("Create payment order error:", error);
-		res.status(400).json({ success: false, message: error.message, code: error.code, ...(error.extra || {}) });
+		const message = error?.error?.description || error?.message || "Failed to create payment order";
+		const code = error?.code || error?.error?.code;
+		res.status(400).json({ success: false, message, code, ...(error.extra || {}) });
 	}
 }
 

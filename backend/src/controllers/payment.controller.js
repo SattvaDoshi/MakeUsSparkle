@@ -21,6 +21,16 @@ export async function verifyPayment(req, res) {
 	}
 }
 
+export async function failPayment(req, res) {
+	try {
+		const result = await paymentService.failPayment(req.body?.orderId, req.user._id);
+		res.json(result);
+	} catch (error) {
+		console.error("Fail payment error:", error);
+		res.status(400).json({ success: false, message: error.message });
+	}
+}
+
 export async function getOrderStatus(req, res) {
 	try {
 		const result = await paymentService.getOrderStatus(req.params.orderId);

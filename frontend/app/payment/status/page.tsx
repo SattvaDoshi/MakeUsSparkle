@@ -85,7 +85,7 @@ function PaymentStatusContent() {
             <>
               <div className="ps-spinner" />
               <h1 className="ps-title">Verifying Payment…</h1>
-              <p className="ps-sub">Please wait while we confirm your payment with PhonePe. Do not close this page.</p>
+              <p className="ps-sub">Please wait while we confirm your payment with Razorpay. Do not close this page.</p>
             </>
           )}
 

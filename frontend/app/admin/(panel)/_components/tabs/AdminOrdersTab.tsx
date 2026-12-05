@@ -267,6 +267,8 @@ export default function AdminOrdersTab({ orders, onStatusChange, onDelete, onShi
 				|| order._id?.toLowerCase().includes(q)
 				|| order.user?.name?.toLowerCase().includes(q)
 				|| order.user?.email?.toLowerCase().includes(q)
+				|| order.razorpayOrderId?.toLowerCase().includes(q)
+				|| order.razorpayPaymentId?.toLowerCase().includes(q)
 				|| order.phonePeOrderId?.toLowerCase().includes(q)
 				|| order.discountCode?.toLowerCase().includes(q);
 
@@ -783,6 +785,18 @@ export default function AdminOrdersTab({ orders, onStatusChange, onDelete, onShi
 													)}
 
 													{/* Payment IDs */}
+													{order.razorpayOrderId && (
+														<div className="ao-detail-row" style={{ marginTop: 8 }}>
+															<span className="ao-detail-label">Rzp Order</span>
+															<span className="ao-detail-val" style={{ fontFamily: "monospace", fontSize: 11 }}>{order.razorpayOrderId}</span>
+														</div>
+													)}
+													{order.razorpayPaymentId && (
+														<div className="ao-detail-row">
+															<span className="ao-detail-label">Rzp Payment</span>
+															<span className="ao-detail-val" style={{ fontFamily: "monospace", fontSize: 11 }}>{order.razorpayPaymentId}</span>
+														</div>
+													)}
 													{order.phonePeOrderId && (
 														<div className="ao-detail-row" style={{ marginTop: 8 }}>
 															<span className="ao-detail-label">PPe Order</span>

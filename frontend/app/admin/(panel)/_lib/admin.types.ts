@@ -114,6 +114,8 @@ export type AdminOrder = {
 	status?: "placed" | "shipped" | "delivered" | "cancelled" | "confirmed";
 	paymentStatus?: "pending" | "paid" | "failed" | "completed" | "partial_paid";
 	paymentMode?: string;
+	razorpayOrderId?: string;
+	razorpayPaymentId?: string;
 	phonePeOrderId?: string;
 	phonePeTransactionId?: string;
 	discountAmount?: number;

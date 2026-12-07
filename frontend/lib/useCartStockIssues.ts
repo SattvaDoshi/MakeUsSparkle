@@ -29,6 +29,7 @@ function availableFor(p: CatalogProduct, item: CartItem): { available: number; k
  */
 export function useCartStockIssues(items: CartItem[]): Record<string, string> {
   const [products, setProducts] = useState<Record<string, CatalogProduct>>({});
+  const [loadedIdsKey, setLoadedIdsKey] = useState<string>('');
 
   const idsKey = useMemo(
     () => [...new Set(items.filter((i) => !i.selectionGroups?.length).map((i) => String(i.sourceId ?? i.id)))].sort().join('|'),
@@ -36,10 +37,15 @@ export function useCartStockIssues(items: CartItem[]): Record<string, string> {
   );
 
   useEffect(() => {
-    if (!idsKey) { setProducts({}); return; }
+    if (!idsKey) { setProducts({}); setLoadedIdsKey(''); return; }
     let live = true;
     fetchProductsByIds(idsKey.split('|'))
-      .then((list) => { if (live) setProducts(Object.fromEntries(list.map((p) => [p.sourceId, p]))); })
+      .then((list) => {
+        if (live) {
+          setProducts(Object.fromEntries(list.map((p) => [p.sourceId, p])));
+          setLoadedIdsKey(idsKey);
+        }
+      })
       .catch(() => {}); // can't reach the catalogue: say nothing, the server still checks
     return () => { live = false; };
   }, [idsKey]);
@@ -47,18 +53,32 @@ export function useCartStockIssues(items: CartItem[]): Record<string, string> {
   return useMemo(() => {
     const out: Record<string, string> = {};
     const used = new Map<string, number>();
+    const isLoaded = Boolean(idsKey && loadedIdsKey === idsKey);
     for (const item of items) {
       if (item.selectionGroups?.length) continue;
-      const p = products[String(item.sourceId ?? item.id)];
-      if (!p) continue;
+      const lookupId = String(item.sourceId ?? item.id);
+      const p = products[lookupId];
+      const id = item.cartItemId ?? item.id;
+      if (!p) {
+        const isRegularProduct =
+          /^[0-9a-fA-F]{24}$/.test(lookupId) &&
+          !item.id.startsWith('custom-') &&
+          item.category !== 'custom-charm-jewellery' &&
+          item.category?.toLowerCase() !== 'combos' &&
+          item.category?.toLowerCase() !== 'curated combos' &&
+          !item.href?.includes('/combos');
+        if (isLoaded && isRegularProduct) {
+          out[id] = 'No longer available — remove it to continue';
+        }
+        continue;
+      }
       const a = availableFor(p, item);
       if (!a) continue;
       const wanted = (used.get(a.key) || 0) + item.qty;
       used.set(a.key, wanted);
-      const id = item.cartItemId ?? item.id;
       if (a.available <= 0) out[id] = 'Out of stock — remove it to continue';
       else if (wanted > a.available) out[id] = `Only ${a.available} left — lower the quantity to continue`;
     }
     return out;
-  }, [items, products]);
+  }, [items, products, idsKey, loadedIdsKey]);
 }

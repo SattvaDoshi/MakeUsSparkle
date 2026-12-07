@@ -187,10 +187,6 @@ async function lineFloor(item) {
 		return { floor: 0, kind: "custom", paymentMode: "cod_allowed" };
 	}
 
-	if (Number.isFinite(item.price) && item.price >= 0) {
-		return { floor: Math.floor(item.price), kind: "product", paymentMode: "cod_allowed" };
-	}
-
 	throw new PricingError(`"${String(item.name || "An item").slice(0, 60)}" is no longer available. Please remove it from your cart.`, "ITEM_UNAVAILABLE");
 }
 

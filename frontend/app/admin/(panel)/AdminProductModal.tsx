@@ -29,6 +29,7 @@ type Variant = {
 	bandExistingImage?: string;
 	bandExistingImagePublicId?: string;
 	bandImageFile?: File | null;
+	removeBandImage?: boolean;
 };
 
 type AdminProductModalProps = {
@@ -199,8 +200,8 @@ export default function AdminProductModal({ mode, initialData, onClose, onSucces
 				variantIndex: idx,
 				color: v.color || "",
 				size: v.size || "",
-				price: v.price || "",
-				salePrice: v.salePrice || "",
+				price: v.price !== undefined && v.price !== null ? v.price : "",
+				salePrice: v.salePrice !== undefined && v.salePrice !== null ? v.salePrice : "",
 				stock: v.stock || 0,
 				existingImage: v.image,
 				existingImagePublicId: v.imagePublicId,
@@ -586,6 +587,7 @@ export default function AdminProductModal({ mode, initialData, onClose, onSucces
 				bandName: v.bandName || undefined,
 				bandExistingImage: v.bandExistingImage || undefined,
 				bandExistingImagePublicId: v.bandExistingImagePublicId || undefined,
+				removeBandImage: Boolean(v.removeBandImage),
 			}));
 			if (processedVariants.length > 0) {
 				formData.append("variants", JSON.stringify(processedVariants));
@@ -2375,6 +2377,7 @@ export default function AdminProductModal({ mode, initialData, onClose, onSucces
 																		onChange={(e) => {
 																			if (e.target.files?.[0]) {
 																				updateVariant(idx, "bandImageFile", e.target.files[0]);
+																				updateVariant(idx, "removeBandImage", false);
 																			}
 																		}}
 																	/>
@@ -2385,7 +2388,7 @@ export default function AdminProductModal({ mode, initialData, onClose, onSucces
 																				alt="Band"
 																				style={{ width: 42, height: 42, objectFit: "cover", borderRadius: 6, border: "1px solid #d4d4c8" }}
 																			/>
-																			<button type="button" onClick={() => { updateVariant(idx, "bandImageFile", null); updateVariant(idx, "bandExistingImage", undefined); updateVariant(idx, "bandExistingImagePublicId", undefined); }}
+																			<button type="button" onClick={() => { updateVariant(idx, "bandImageFile", null); updateVariant(idx, "bandExistingImage", undefined); updateVariant(idx, "bandExistingImagePublicId", undefined); updateVariant(idx, "removeBandImage", true); }}
 																				style={{ background: "#ffebee", color: "#c62828", border: "none", borderRadius: 4, padding: "2px 6px", cursor: "pointer", fontSize: 11 }}>
 																				Remove
 																			</button>

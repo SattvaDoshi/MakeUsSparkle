@@ -784,8 +784,8 @@ class ProductService {
 				variants.push({
 					color: v.color || null,
 					size: sizes.length > 0 ? (v.size || null) : null,
-					price: v.price ? Number(v.price) : undefined,
-					salePrice: v.salePrice ? Number(v.salePrice) : undefined,
+					price: v.price !== undefined && v.price !== null && v.price !== "" ? Number(v.price) : undefined,
+					salePrice: v.salePrice !== undefined && v.salePrice !== null && v.salePrice !== "" ? Number(v.salePrice) : undefined,
 					image: variantImage,
 					imagePublicId: variantImagePublicId,
 					stock: v.stock ? Number(v.stock) : 0,
@@ -1042,10 +1042,14 @@ class ProductService {
 			for (const v of rawVariants) {
 				const variantFile = filesMap[`variantImage_${v.variantIndex}`];
 				const bandFile = filesMap[`variantBandImage_${v.variantIndex}`];
+				const prevVariant =
+					(typeof v.variantIndex === "number" && product.variants?.[v.variantIndex]) ||
+					(v.bandName && product.variants?.find((pv) => pv.bandName === v.bandName)) ||
+					null;
 				let variantImage = v.existingImage || null;
 				let variantImagePublicId = v.existingImagePublicId || null;
-				let bandImage = v.bandExistingImage || null;
-				let bandImagePublicId = v.bandExistingImagePublicId || null;
+				let bandImage = v.bandExistingImage || (!v.removeBandImage && prevVariant?.bandImage) || null;
+				let bandImagePublicId = v.bandExistingImagePublicId || (!v.removeBandImage && prevVariant?.bandImagePublicId) || null;
 
 				if (variantFile && variantFile[0]) {
 					// Delete old variant image if replaced
@@ -1072,8 +1076,8 @@ class ProductService {
 				variants.push({
 					color: v.color || null,
 					size: sizes.length > 0 ? (v.size || null) : null,
-					price: v.price ? Number(v.price) : undefined,
-					salePrice: v.salePrice ? Number(v.salePrice) : undefined,
+					price: v.price !== undefined && v.price !== null && v.price !== "" ? Number(v.price) : undefined,
+					salePrice: v.salePrice !== undefined && v.salePrice !== null && v.salePrice !== "" ? Number(v.salePrice) : undefined,
 					image: variantImage,
 					imagePublicId: variantImagePublicId,
 					stock: v.stock ? Number(v.stock) : 0,

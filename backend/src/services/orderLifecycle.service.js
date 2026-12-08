@@ -40,7 +40,7 @@ export async function failPendingOrder(orderId) {
 	);
 	if (!order) return false;
 	await releaseOrderPerks(order._id).catch((e) => console.error("[orderLifecycle] release perks failed:", e.message));
-	void affiliateService.onOrderCancelled(order);
+	await affiliateService.onOrderCancelled?.(order)?.catch?.((e) => console.error("[orderLifecycle] affiliate cancel failed:", e.message));
 	return true;
 }
 
@@ -88,7 +88,6 @@ export async function completePaidOrder(orderId, { transactionId = null, signatu
 	} catch (e) {
 		console.error("[orderLifecycle] confirmation email failed (order is still paid):", e.message);
 	}
-	void affiliateService.onOrderPaid(order);
 	return { order, didWork: true };
 }
 

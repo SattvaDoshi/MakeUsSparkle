@@ -59,6 +59,7 @@ export default function CartPage() {
     giftMessage,
     discountCode,
     discountAmount,
+    discountFreeShipping,
     selectedGiftId,
     rewardPointsRedeemed,
   } = state;
@@ -118,7 +119,7 @@ export default function CartPage() {
   const [catalog, setCatalog] = useState<CatalogProduct[]>([]);
   const FREE_SHIP = 999;
   const toFree = Math.max(0, FREE_SHIP - subtotal);
-  const totalSaved = savings + (autoDiscountAmount || 0) + (discountAmount || 0) + (actualRedeemedPoints || 0);
+  const totalSaved = savings + (autoDiscountAmount || 0) + (discountAmount || 0) + (actualRedeemedPoints || 0) + (discountFreeShipping && subtotal < FREE_SHIP ? 60 : 0);
   const shipPct = Math.min(100, Math.round((subtotal / FREE_SHIP) * 100));
   useEffect(() => {
     let live = true;
@@ -645,7 +646,7 @@ export default function CartPage() {
                       </div>
                       {discountCode ? (
                         <div className="cp-coupon-applied">
-                          <span>&ldquo;{discountCode}&rdquo; applied — ₹{discountAmount} off</span>
+                          <span>&ldquo;{discountCode}&rdquo; applied — {discountFreeShipping ? 'Free shipping' : `₹${discountAmount} off`}</span>
                           <button className="cp-coupon-remove" onClick={removeDiscount} aria-label="Remove coupon">×</button>
                         </div>
                       ) : (

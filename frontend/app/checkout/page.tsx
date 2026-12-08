@@ -1396,10 +1396,12 @@ export default function CheckoutPage() {
                     <span className="ck-row-value" style={{ color: g700 }}>−₹{savings.toLocaleString('en-IN')}</span>
                   </div>
                 )}
-                {discountAmount > 0 && (
+                {(discountAmount > 0 || (discountCode && state.discountFreeShipping)) && (
                   <div className="ck-row save">
                     <div className="ck-row-label">Coupon ({discountCode})</div>
-                    <span className="ck-row-value" style={{ color: g700 }}>−₹{discountAmount}</span>
+                    <span className="ck-row-value" style={{ color: g700 }}>
+                      {discountAmount > 0 ? `−₹${discountAmount}` : 'Free shipping'}
+                    </span>
                   </div>
                 )}
                 {autoDiscountAmount > 0 && (

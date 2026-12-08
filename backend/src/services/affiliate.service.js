@@ -722,6 +722,14 @@ class AffiliateService {
 	}
 
 	/**
+	 * Called when an online/partial-COD order is paid.
+	 * Commission is already recorded as "pending" in onOrderCreated and credited in onOrderDelivered.
+	 */
+	async onOrderPaid(_orderIdOrDoc) {
+		return;
+	}
+
+	/**
 	 * Called when admin updates order status to "delivered" (or "completed").
 	 * Commission transitions from "pending" to "delivered" and is officially credited!
 	 */

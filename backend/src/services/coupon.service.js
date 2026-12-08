@@ -46,7 +46,10 @@ class CouponService {
 			payload.discountType = payload.discountType === "fixed" ? "fixed" : payload.discountType === "free_shipping" ? "free_shipping" : "percentage";
 		}
 
-		if (payload.discountValue !== undefined) {
+		if (payload.discountType === "free_shipping") {
+			payload.discountValue = 0;
+			payload.maxDiscount = undefined;
+		} else if (payload.discountValue !== undefined) {
 			payload.discountValue = Number(payload.discountValue || 0);
 		}
 
@@ -338,6 +341,10 @@ class CouponService {
 	}
 
 	calculateDiscount(coupon, cartTotal) {
+		if (!coupon || coupon.discountType === "free_shipping") {
+			return 0;
+		}
+
 		let discountAmount = 0;
 
 		if (coupon.discountType === "percentage") {
@@ -570,11 +577,13 @@ class CouponService {
 			}
 
 			const coupon = validation.coupon;
+			const freeShipping = coupon.discountType === "free_shipping";
 			const discountAmount = this.calculateDiscount(coupon, Number(cartTotal || 0));
 
 			return {
 				success: true,
 				discountAmount,
+				freeShipping,
 				finalTotal: cartTotal - discountAmount,
 				coupon,
 			};

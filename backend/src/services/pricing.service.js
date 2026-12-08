@@ -372,6 +372,7 @@ export async function priceOrder(userId, body = {}) {
 	// 3. Coupon, validated and valued by the coupon service.
 	let couponDiscount = 0;
 	let discountCode = "";
+	let couponFreeShipping = false;
 	const code = typeof body.discountCode === "string" ? body.discountCode.trim() : "";
 	if (code) {
 		try {
@@ -390,6 +391,7 @@ export async function priceOrder(userId, body = {}) {
 			if (validation?.valid) {
 				couponDiscount = couponService.calculateDiscount(validation.coupon, subtotal);
 				discountCode = validation.coupon.code;
+				couponFreeShipping = validation.coupon.discountType === "free_shipping";
 			}
 		} catch {
 			/* unknown / unusable coupon: no discount (the total check below tells the shopper) */
@@ -398,7 +400,7 @@ export async function priceOrder(userId, body = {}) {
 
 	// 4. Gift wrap, delivery, COD fee — all fixed by the store.
 	const giftCharge = body.isGift && GIFT_OPTIONS[body.selectedGiftId] ? GIFT_OPTIONS[body.selectedGiftId] : 0;
-	const cartShipping = freeShipping || subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : STANDARD_SHIPPING;
+	const cartShipping = freeShipping || couponFreeShipping || subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : STANDARD_SHIPPING;
 	const deliveryCharge = deliveryType === "express" ? EXPRESS_DELIVERY : cartShipping;
 	const codCharge = paymentMode === "COD" ? COD_FEE : paymentMode === "PARTIAL_COD" ? PARTIAL_COD_FEE : 0;
 

@@ -102,6 +102,7 @@ export interface CartState {
   giftMessage: string;
   discountCode: string;
   discountAmount: number;
+  discountFreeShipping?: boolean;
   selectedGiftId: string | null;
   optedOutOffers: string[];
   rewardPointsRedeemed: number;
@@ -117,7 +118,7 @@ type Action =
   | { type: 'TOGGLE_GIFT';  payload?: boolean }
   | { type: 'SET_GIFT_ID';  payload: string | null }
   | { type: 'SET_GIFT_MSG'; payload: string }
-  | { type: 'APPLY_DISCOUNT'; payload: { code: string; amount: number } }
+  | { type: 'APPLY_DISCOUNT'; payload: { code: string; amount: number; freeShipping?: boolean } }
   | { type: 'REMOVE_DISCOUNT' }
   | { type: 'CLEAR_CART' }
   | { type: 'TOGGLE_OFFER_OPTOUT'; payload: string }
@@ -163,6 +164,7 @@ const INITIAL: CartState = {
   giftMessage:    '',
   discountCode:   '',
   discountAmount: 0,
+  discountFreeShipping: false,
   selectedGiftId: null,
   optedOutOffers: [],
   rewardPointsRedeemed: 0,
@@ -249,10 +251,11 @@ case 'ADD_ITEM': {
         ...state,
         discountCode:   action.payload.code,
         discountAmount: action.payload.amount,
+        discountFreeShipping: Boolean(action.payload.freeShipping),
       };
 
     case 'REMOVE_DISCOUNT':
-      return { ...state, discountCode: '', discountAmount: 0 };
+      return { ...state, discountCode: '', discountAmount: 0, discountFreeShipping: false };
 
     case 'TOGGLE_OFFER_OPTOUT': {
       const isOptedOut = state.optedOutOffers?.includes(action.payload);
@@ -738,7 +741,7 @@ const addItem = useCallback(
     return true;
   }));
 
-  const shippingVal = hasFreeShippingOffer ? 0 : cartShipping(sub);
+  const shippingVal = (hasFreeShippingOffer || Boolean(state.discountFreeShipping)) ? 0 : cartShipping(sub);
   const activeGift = state.selectedGiftId ? GIFT_OPTIONS.find(g => g.id === state.selectedGiftId) : null;
   const gift = (state.isGift && activeGift) ? activeGift.price : 0;
   const finalTotal = Math.max(0, sub + shippingVal + gift - state.discountAmount - Math.round(autoDiscountAmount));
@@ -765,7 +768,10 @@ const addItem = useCallback(
 
       if (result && result.success) {
         const amount = Number(result.discountAmount || 0);
-        dispatch({ type: 'APPLY_DISCOUNT', payload: { code, amount } });
+        const isFreeShipping = Boolean(
+          (result as any).freeShipping || (result as any).coupon?.discountType === 'free_shipping'
+        );
+        dispatch({ type: 'APPLY_DISCOUNT', payload: { code, amount, freeShipping: isFreeShipping } });
         return { success: true };
       }
 

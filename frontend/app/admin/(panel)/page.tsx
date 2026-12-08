@@ -972,8 +972,8 @@ export default function AdminDashboardPage() {
 		formData.append("name", couponForm.name);
 		formData.append("description", couponForm.description);
 		formData.append("discountType", couponForm.discountType);
-		formData.append("discountValue", couponForm.discountValue);
-		if (couponForm.maxDiscount) formData.append("maxDiscount", couponForm.maxDiscount);
+		formData.append("discountValue", couponForm.discountType === "free_shipping" ? "0" : (couponForm.discountValue || "0"));
+		if (couponForm.discountType !== "free_shipping" && couponForm.maxDiscount) formData.append("maxDiscount", couponForm.maxDiscount);
 		formData.append("minOrderValue", couponForm.minOrderValue || "0");
 		formData.append("usageLimit", couponForm.usageLimit);
 		if (couponForm.startsAt) formData.append("startsAt", new Date(couponForm.startsAt).toISOString());
@@ -1734,15 +1734,19 @@ export default function AdminDashboardPage() {
 								</select>
 							</div>
 
-							<div className="admin-form-group">
-								<label>Discount Value</label>
-								<input type="number" min="0" step="any" value={couponForm.discountValue ?? ""} onChange={(event) => setCouponForm((prev) => ({ ...prev, discountValue: event.target.value }))} required />
-							</div>
+							{couponForm.discountType !== "free_shipping" && (
+								<>
+									<div className="admin-form-group">
+										<label>Discount Value</label>
+										<input type="number" min="0" step="any" value={couponForm.discountValue ?? ""} onChange={(event) => setCouponForm((prev) => ({ ...prev, discountValue: event.target.value }))} required />
+									</div>
 
-							<div className="admin-form-group">
-								<label>Max Discount Amount (₹)</label>
-								<input type="number" min="0" value={couponForm.maxDiscount ?? ""} onChange={(event) => setCouponForm((prev) => ({ ...prev, maxDiscount: event.target.value }))} />
-							</div>
+									<div className="admin-form-group">
+										<label>Max Discount Amount (₹)</label>
+										<input type="number" min="0" value={couponForm.maxDiscount ?? ""} onChange={(event) => setCouponForm((prev) => ({ ...prev, maxDiscount: event.target.value }))} />
+									</div>
+								</>
+							)}
 
 							<div className="admin-form-group">
 								<label>Min Order Value (₹)</label>

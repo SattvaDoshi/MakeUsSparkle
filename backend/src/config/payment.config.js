@@ -1,22 +1,22 @@
-import { StandardCheckoutClient, Env } from "@phonepe-pg/pg-sdk-node";
+import Razorpay from "razorpay";
 
-const clientId = process.env.PHONEPE_CLIENT_ID;
-const clientSecret = process.env.PHONEPE_CLIENT_SECRET;
-const clientVersion = Number(process.env.PHONEPE_CLIENT_VERSION || 1);
+const razorpayKeyId = (process.env.RAZORPAY_KEY_ID || "").trim();
+const razorpayKeySecret = (process.env.RAZORPAY_KEY_SECRET || "").trim();
 
-const hasPhonePeCredentials = clientId && clientSecret;
+const hasRazorpayCredentials = Boolean(razorpayKeyId && razorpayKeySecret);
 
-// Initialize PhonePe client only when credentials are available so app startup
+// Initialize Razorpay client only when credentials are available so app startup
 // does not fail in local/dev environments.
-let phonePeClient = null;
-if (hasPhonePeCredentials) {
+let razorpayClient = null;
+if (hasRazorpayCredentials) {
 	try {
-		const env = process.env.NODE_ENV === "production" ? Env.PRODUCTION : Env.SANDBOX;
-		phonePeClient = StandardCheckoutClient.getInstance(clientId, clientSecret, clientVersion, env);
+		razorpayClient = new Razorpay({
+			key_id: razorpayKeyId,
+			key_secret: razorpayKeySecret,
+		});
 	} catch (err) {
-		// Singleton may already be instantiated (hot-reload scenarios)
-		console.warn("PhonePe client init warning:", err.message);
+		console.warn("Razorpay client init warning:", err.message);
 	}
 }
 
-export { phonePeClient };
+export { razorpayClient, razorpayKeyId, razorpayKeySecret };

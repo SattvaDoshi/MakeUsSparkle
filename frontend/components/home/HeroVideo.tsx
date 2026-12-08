@@ -728,6 +728,16 @@ function getCategoryRank(name: string): number {
   return idx !== -1 ? idx : 999;
 }
 
+function getCategoryGenderSlug(c: any): string {
+  if (!c) return "";
+  if (typeof c.genderSlug === "string" && c.genderSlug) return c.genderSlug.toLowerCase();
+  const g = c.gender;
+  if (!g) return "";
+  if (typeof g === "string") return g.toLowerCase();
+  if (typeof g === "object") return String(g.slug || g.name || "").toLowerCase();
+  return "";
+}
+
 export function buildCategoriesForGender(
   activeGender: string,
   rawCategories?: any[],
@@ -742,13 +752,30 @@ export function buildCategoriesForGender(
     return defaultJewellerySubcategories;
   }
 
-  // Find exact Jewellery category ID
+  // Find Jewellery categories, matching the active gender first
+  const exactJewelleryCats = allCats.filter(
+    (c: any) => (c.name || "").trim().toLowerCase() === "jewellery"
+  );
+  const candidateJewelleryCats =
+    exactJewelleryCats.length > 0
+      ? exactJewelleryCats
+      : allCats.filter(
+          (c: any) =>
+            (c.name || "").trim().toLowerCase().includes("jewellery") &&
+            !(c.name || "").toLowerCase().includes("charm") &&
+            !(c.name || "").toLowerCase().includes("matching")
+        );
+
+  const genderMatchedCat = candidateJewelleryCats.find(
+    (c: any) => getCategoryGenderSlug(c) === gender
+  );
   const jewelleryCat =
-    allCats.find((c: any) => (c.name || "").trim().toLowerCase() === "jewellery") ||
-    allCats.find((c: any) => (c.name || "").trim().toLowerCase().includes("jewellery") && !(c.name || "").toLowerCase().includes("charm") && !(c.name || "").toLowerCase().includes("matching"));
+    genderMatchedCat ||
+    candidateJewelleryCats.find((c: any) => !getCategoryGenderSlug(c)) ||
+    candidateJewelleryCats[0];
   const jewelleryId = jewelleryCat?._id ? String(jewelleryCat._id) : jewelleryCat?.id ? String(jewelleryCat.id) : null;
 
-  // 1. Get subcategories belonging strictly to Jewellery
+  // 1. Get subcategories belonging strictly to the gender-matched Jewellery category
   let subs = allSubs.filter((s: any) => {
     const catId = s.category?._id
       ? String(s.category._id)
@@ -760,8 +787,11 @@ export function buildCategoriesForGender(
     if (catId && jewelleryId) {
       return catId === jewelleryId;
     }
-    const catName = (s.category?.name || "").toLowerCase();
-    if (catName === "jewellery") return true;
+    const catName = (s.category?.name || "").trim().toLowerCase();
+    const catGender = getCategoryGenderSlug(s.category);
+    if (catName === "jewellery") {
+      return !catGender || catGender === gender;
+    }
     return false;
   });
 
@@ -771,7 +801,8 @@ export function buildCategoriesForGender(
       subs = allSubs.filter((s: any) => {
         const name = (s.name || "").toLowerCase();
         const slug = (s.slug || "").toLowerCase();
-        return name.includes("men") || slug.startsWith("men-");
+        const catGender = getCategoryGenderSlug(s.category);
+        return catGender === "men" || name.includes("men") || slug.startsWith("men-");
       });
     } else {
       subs = allSubs.filter((s: any) => {
@@ -781,12 +812,12 @@ export function buildCategoriesForGender(
     }
   }
 
-  // If gender is men, filter or prioritize men subcategories
-  if (gender === "men") {
+  // Only apply heuristic men-filtering if we didn't find a dedicated men's Jewellery category
+  if (gender === "men" && !genderMatchedCat) {
     const menSpecific = subs.filter((sub: any) => {
       const name = (sub.name || "").toLowerCase();
       const slug = (sub.slug || "").toLowerCase();
-      return name.includes("men") || slug.startsWith("men-") || !["jhumkha", "hand chain", "hand-chain"].includes(name);
+      return name.includes("men") || slug.startsWith("men-") || !["jhumkha", "jhumka", "jhumkas", "hand chain", "hand-chain"].includes(name);
     });
     if (menSpecific.length > 0) {
       subs = menSpecific;
@@ -933,6 +964,10 @@ export default function HeroVideoComponent({
 
   const [categories, setCategories] = useState<CategoryItem[]>(initialList);
   const [catLoading, setCatLoading] = useState(false);
+
+  useEffect(() => {
+    setCategories(initialList);
+  }, [initialList]);
 
   useEffect(() => {
     let isMounted = true;

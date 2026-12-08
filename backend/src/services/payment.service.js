@@ -1,15 +1,13 @@
-import { phonePeClient } from "../config/payment.config.js";
-import { StandardCheckoutPayRequest, PrefillUserLoginDetails } from "@phonepe-pg/pg-sdk-node";
-import { randomUUID } from "crypto";
+import { razorpayClient, razorpayKeyId, razorpayKeySecret } from "../config/payment.config.js";
+import { createHmac, timingSafeEqual } from "crypto";
 import Order from "../models/order.model.js";
 import User from "../models/user.model.js";
-import emailService from "./email.service.js";
 import { normalizeOrderItem, resolveProductId } from "./orderItemSelection.service.js";
 import affiliateService from "./affiliate.service.js";
 import inventoryService from "./inventory.service.js";
 import Coupon from "../models/coupon.model.js";
 import { priceOrder } from "./pricing.service.js";
-import { failPendingOrder, settleOrderPayment, releaseOrderPerks } from "./orderLifecycle.service.js";
+import { failPendingOrder, completePaidOrder, releaseOrderPerks } from "./orderLifecycle.service.js";
 
 class PaymentService {
 	async resolveProductId(item = {}) {
@@ -17,13 +15,13 @@ class PaymentService {
 	}
 
 	/**
-	 * Creates a PhonePe payment session and a pending order in the database.
-	 * Returns the PhonePe redirect URL so the frontend can navigate the user there.
+	 * Creates a Razorpay order and a pending order in the database.
+	 * Returns the Razorpay order details so the frontend can open the Razorpay Checkout modal.
 	 */
 	async createPaymentOrder(userId, orderData) {
 		try {
-			if (!phonePeClient) {
-				throw new Error("PhonePe credentials are not configured");
+			if (!razorpayClient) {
+				throw new Error("Razorpay credentials are not configured");
 			}
 
 			// What the shopper owes is decided here, from the catalog — never from the request body.
@@ -34,15 +32,7 @@ class PaymentService {
 			const advanceAmount = priced.advanceAmount;
 			const balanceAmount = priced.balanceAmount;
 
-			// Unique per-transaction merchant order ID
-			const merchantOrderId = `MUS_${Date.now()}_${randomUUID().replace(/-/g, "").slice(0, 8)}`;
-
-			const frontendUrl = (process.env.NODE_ENV === "production" && (!process.env.FRONTEND_URL || process.env.FRONTEND_URL.includes("localhost")))
-				? "https://makeyousparkle.in"
-				: (process.env.FRONTEND_URL || "https://makeyousparkle.in");
-			const baseRedirectUrl = `${frontendUrl}/payment/status`;
-
-			// Amount in paise (PhonePe expects paise)
+			// Amount in paise (Razorpay expects integer paise)
 			const amountInPaise = Math.round(advanceAmount * 100);
 
 			const orderItems = await Promise.all(
@@ -69,7 +59,7 @@ class PaymentService {
 				await Coupon.updateOne({ code: priced.discountCode }, { $inc: { usedCount: 1 } });
 			}
 
-			// 2. Save the order BEFORE contacting PhonePe, so a payment can never exist without an order to match it.
+			// 2. Save the order BEFORE contacting Razorpay, so a payment can never exist without an order to match it.
 			let order;
 			try {
 				order = await Order.create({
@@ -84,7 +74,6 @@ class PaymentService {
 					address: shippingAddress,
 					isGift: orderData.isGift,
 					giftMessage: orderData.giftMessage,
-					phonePeOrderId: merchantOrderId,
 					status: "placed",
 					paymentStatus: "pending",
 					paymentMode,
@@ -102,24 +91,25 @@ class PaymentService {
 				throw err;
 			}
 
-			// 3. Open the PhonePe session. If that fails, cancel the order and give everything back.
-			let phonePeResponse;
+			// 3. Create the Razorpay order. If that fails, cancel the order and give everything back.
+			let rzpOrder;
 			try {
-				const payRequestBuilder = StandardCheckoutPayRequest.builder()
-					.merchantOrderId(merchantOrderId)
-					.amount(amountInPaise)
-					.redirectUrl(baseRedirectUrl)
-					.message("Make Us Sparkle Order Payment");
+				rzpOrder = await razorpayClient.orders.create({
+					amount: amountInPaise,
+					currency: "INR",
+					receipt: String(order._id),
+					payment_capture: 1,
+					notes: {
+						orderId: String(order._id),
+						userId: String(userId),
+						paymentMode,
+					},
+				});
 
-				if (orderData.shippingAddress?.phone) {
-					const rawPhone = String(orderData.shippingAddress.phone).replace(/\D/g, "");
-					if (rawPhone.length === 10) {
-						payRequestBuilder.prefillUserLoginDetails(new PrefillUserLoginDetails(rawPhone));
-					}
-				}
-				phonePeResponse = await phonePeClient.pay(payRequestBuilder.build());
+				order.razorpayOrderId = rzpOrder.id;
+				await order.save();
 			} catch (err) {
-				await failPendingOrder(order._id).catch((e) => console.error("Could not unwind order after PhonePe error:", e.message));
+				await failPendingOrder(order._id).catch((e) => console.error("Could not unwind order after Razorpay error:", e.message));
 				throw err;
 			}
 
@@ -129,9 +119,11 @@ class PaymentService {
 			return {
 				success: true,
 				orderId: order._id,
-				merchantOrderId,
-				redirectUrl: phonePeResponse.redirectUrl,
+				razorpayOrderId: rzpOrder.id,
+				keyId: razorpayKeyId,
 				amount: advanceAmount,
+				amountInPaise,
+				currency: rzpOrder.currency || "INR",
 			};
 		} catch (error) {
 			console.error("Error creating payment order:", error);
@@ -140,20 +132,23 @@ class PaymentService {
 	}
 
 	/**
-	 * Called after the user returns from PhonePe's checkout page.
-	 * Verifies payment status with PhonePe and updates the order.
+	 * Verifies the Razorpay payment signature and payment status, then settles the order.
 	 */
 	async verifyPayment(paymentData, userId) {
 		try {
-			const { orderId, merchantOrderId } = paymentData || {};
-			if (typeof orderId !== "string" || typeof merchantOrderId !== "string") {
+			const { orderId, razorpay_order_id, razorpay_payment_id, razorpay_signature } = paymentData || {};
+			if (
+				typeof orderId !== "string" ||
+				typeof razorpay_order_id !== "string" ||
+				typeof razorpay_payment_id !== "string" ||
+				typeof razorpay_signature !== "string"
+			) {
 				throw new Error("Invalid payment reference");
 			}
 
-			// The PhonePe transaction must belong to THIS order, and the order to THIS user. Otherwise a ₹1
-			// payment could be replayed against any other unpaid order.
+			// The Razorpay order must belong to THIS order, and the order to THIS user.
 			const target = await Order.findById(orderId);
-			if (!target || String(target.user) !== String(userId) || target.phonePeOrderId !== merchantOrderId) {
+			if (!target || String(target.user) !== String(userId) || target.razorpayOrderId !== razorpay_order_id) {
 				throw new Error("Order not found");
 			}
 			if (target.paymentStatus === "paid" || target.paymentStatus === "partial_paid") {
@@ -163,18 +158,65 @@ class PaymentService {
 				throw new Error("This payment did not go through, so the order was cancelled.");
 			}
 
-			// Real-time status from PhonePe (server-side, never trust the client). Safe to call repeatedly / concurrently.
-			const outcome = await settleOrderPayment(target);
-			if (outcome === "paid") {
-				const order = await Order.findById(orderId);
+			if (!razorpayKeySecret || !razorpayClient) {
+				throw new Error("Razorpay credentials are not configured");
+			}
+
+			// Verify HMAC-SHA256 signature from Razorpay Checkout
+			const expectedSig = createHmac("sha256", razorpayKeySecret)
+				.update(`${razorpay_order_id}|${razorpay_payment_id}`)
+				.digest("hex");
+
+			const sigBuf = Buffer.from(razorpay_signature, "utf8");
+			const expectedBuf = Buffer.from(expectedSig, "utf8");
+			if (sigBuf.length !== expectedBuf.length || !timingSafeEqual(sigBuf, expectedBuf)) {
+				throw new Error("Payment signature verification failed");
+			}
+
+			// Confirm payment details directly with Razorpay API
+			const rzpPayment = await razorpayClient.payments.fetch(razorpay_payment_id);
+			if (!rzpPayment || rzpPayment.order_id !== razorpay_order_id) {
+				throw new Error("Payment does not match order");
+			}
+
+			if (rzpPayment.status === "failed") {
+				await failPendingOrder(target._id);
+				throw new Error("Payment was not completed, so the order was cancelled.");
+			}
+
+			if (rzpPayment.status === "captured" || rzpPayment.status === "authorized") {
+				const { order } = await completePaidOrder(target._id, {
+					transactionId: razorpay_payment_id,
+					signature: razorpay_signature,
+					paidPaise: Number(rzpPayment.amount),
+				});
 				return { success: true, state: "paid", message: "Payment verified successfully", order };
 			}
-			if (outcome === "failed") throw new Error("Payment was not completed, so the order was cancelled.");
 
-			// Still processing at the bank: not a failure. The background sweeper finishes the order when it lands.
 			return { success: true, state: "pending", message: "Your payment is still being confirmed." };
 		} catch (error) {
 			console.error("Payment verification error:", error);
+			throw error;
+		}
+	}
+
+	/**
+	 * Cancels a pending order when the shopper dismisses Razorpay modal or payment fails,
+	 * immediately releasing any reserved reward points or coupon usage.
+	 */
+	async failPayment(orderId, userId) {
+		try {
+			if (!orderId) throw new Error("Order ID is required");
+			const target = await Order.findById(orderId);
+			if (!target || String(target.user) !== String(userId)) {
+				throw new Error("Order not found");
+			}
+			if (target.paymentStatus === "pending") {
+				await failPendingOrder(target._id);
+			}
+			return { success: true, message: "Pending payment cancelled" };
+		} catch (error) {
+			console.error("Fail payment error:", error);
 			throw error;
 		}
 	}
@@ -210,7 +252,7 @@ class PaymentService {
 				throw new Error("Cannot refund an unpaid order");
 			}
 
-			// PhonePe refund can be triggered via their dashboard or API — mark as refunded here
+			// Razorpay refund can be triggered via their dashboard or API — mark as refunded here
 			order.paymentStatus = "refunded";
 			order.status = "cancelled";
 			order.refundReason = reason;

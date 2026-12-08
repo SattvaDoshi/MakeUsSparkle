@@ -85,6 +85,9 @@ export interface CartItem {
   paymentMode?: 'cod_allowed' | 'prepaid_only' | 'partial_cod';
   chain?: string;
   chainLabel?: string;
+  charmCount?: number;
+  charms?: string[];
+  priceBreakdown?: string;
 }
 
 export const GIFT_OPTIONS = [
@@ -119,7 +122,7 @@ type Action =
   | { type: 'CLEAR_CART' }
   | { type: 'TOGGLE_OFFER_OPTOUT'; payload: string }
   | { type: 'SET_REWARD_POINTS_REDEEMED'; payload: number }
-  | { type: 'SYNC_PRICES'; payload: Array<{ id: string; price: number; originalPrice?: number | null }> }
+  | { type: 'SYNC_PRICES'; payload: Array<{ id: string; price: number; originalPrice?: number | null; basePrice?: number }> }
   | { type: 'HYDRATE';      payload: CartState }
   | { type: 'SYNC';         payload: CartState };
 
@@ -278,6 +281,7 @@ case 'ADD_ITEM': {
           return {
             ...item,
             price: update.price,
+            basePrice: update.basePrice !== undefined ? update.basePrice : item.basePrice,
             originalPrice: update.originalPrice !== undefined ? update.originalPrice : item.originalPrice,
           };
         }
@@ -441,13 +445,19 @@ const addItem = useCallback(
 
   const syncCartPrices = useCallback(async (): Promise<{ updated: boolean; updatedItems: string[] }> => {
     if (!state.items || state.items.length === 0) return { updated: false, updatedItems: [] };
-    const itemsToCheck = state.items.filter(
-      (item) => item.sourceId && /^[0-9a-fA-F]{24}$/.test(item.sourceId)
-    );
+    const itemsToCheck = state.items.filter((item) => {
+      if (!item.sourceId || !/^[0-9a-fA-F]{24}$/.test(item.sourceId)) return false;
+      // Skip custom builder items whose total is summed from individual selected charms
+      if (item.id.startsWith('custom-') || item.category === 'custom-charm-jewellery') return false;
+      if (Array.isArray(item.selectedCharms) && item.selectedCharms.some(c => typeof c === 'object' && typeof c.price === 'number' && c.price > 0)) {
+        return false;
+      }
+      return true;
+    });
     if (!itemsToCheck.length) return { updated: false, updatedItems: [] };
 
     try {
-      const updates: Array<{ id: string; price: number; originalPrice?: number | null; name: string }> = [];
+      const updates: Array<{ id: string; price: number; originalPrice?: number | null; basePrice?: number; name: string }> = [];
 
       await Promise.all(
         itemsToCheck.map(async (item) => {
@@ -456,25 +466,67 @@ const addItem = useCallback(
             if (!product) return;
 
             let currentPrice = product.discountedPrice || product.price;
-            if (Array.isArray(product.variants) && product.variants.length > 0) {
+            let expectedOriginal: number | null = product.originalPrice || null;
+
+            const charmCount = item.charmCount || item.charms?.length || item.selectedCharms?.length || 0;
+            const chainName = item.chain || item.chainLabel;
+            const isCharmProduct = Boolean(
+              chainName ||
+              charmCount > 0 ||
+              item.priceBreakdown ||
+              (Array.isArray(product.charmPiecePricing) && product.charmPiecePricing.length > 0) ||
+              (product.perCharmPrice ?? 0) > 0
+            );
+
+            if (isCharmProduct) {
+              const basePrice = product.discountedPrice || product.price;
+              const baseOrig = (product.originalPrice && product.originalPrice > basePrice)
+                ? product.originalPrice
+                : (product.price > basePrice ? product.price : null);
+
+              const chainVariant = chainName
+                ? (product.variants || []).find(v => v.bandName === chainName)
+                : undefined;
+              const chainPrice = chainVariant ? (chainVariant.salePrice || chainVariant.price || 0) : 0;
+
+              const specificPricing = product.charmPiecePricing?.find(p => p.count === charmCount);
+              const charmsPrice = charmCount > 0
+                ? (specificPricing ? specificPricing.price : (product.perCharmPrice || 0) * charmCount)
+                : 0;
+
+              currentPrice = basePrice + chainPrice + charmsPrice;
+              expectedOriginal = baseOrig ? baseOrig + chainPrice + charmsPrice : null;
+            } else if (item.variantLabel && Array.isArray(product.quantityVariants) && product.quantityVariants.length > 0) {
+              const qv = product.quantityVariants.find(q => q.label === item.variantLabel);
+              if (qv) {
+                currentPrice = qv.price;
+                expectedOriginal = null;
+              }
+            } else if (Array.isArray(product.variants) && product.variants.length > 0) {
               const v = product.variants.find(
                 (v) =>
+                  !v.bandName &&
                   (!item.color || v.color?.toLowerCase() === item.color.toLowerCase()) &&
                   (!item.size || v.size?.toLowerCase() === item.size.toLowerCase())
               );
               if (v) {
                 currentPrice = v.salePrice || v.price || currentPrice;
+                if (v.salePrice && v.price && v.price > v.salePrice) {
+                  expectedOriginal = v.price;
+                }
               }
             }
 
             const giftBoxPrice = item.giftBox ? Number(item.giftBoxDetails?.price ?? 50) : 0;
             const finalExpectedPrice = currentPrice + giftBoxPrice;
+            const finalExpectedOriginal = expectedOriginal ? expectedOriginal + giftBoxPrice : null;
 
             if (Math.abs(item.price - finalExpectedPrice) > 0.01) {
               updates.push({
                 id: item.id,
                 price: finalExpectedPrice,
-                originalPrice: product.originalPrice ? product.originalPrice + giftBoxPrice : null,
+                basePrice: currentPrice,
+                originalPrice: finalExpectedOriginal,
                 name: item.name || product.name || 'item',
               });
             }

@@ -76,8 +76,11 @@ const orderSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
-    phonePeOrderId: String,          // PhonePe merchantOrderId
-    phonePeTransactionId: String,    // PhonePe transactionId returned after payment
+    razorpayOrderId: String,         // Razorpay order_id (rzp_order)
+    razorpayPaymentId: String,       // Razorpay payment_id returned after payment
+    razorpaySignature: String,       // Razorpay signature verified on server
+    phonePeOrderId: String,          // Legacy PhonePe merchantOrderId
+    phonePeTransactionId: String,    // Legacy PhonePe transactionId
     deliveryCharge: Number,
     deliveryType: { type: String, enum: ["standard", "express"], default: "standard" },
     discountAmount: { type: Number, default: 0 },

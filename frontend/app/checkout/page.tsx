@@ -12,13 +12,32 @@ import { useCart, GIFT_OPTIONS } from '@/lib/cartContext';
 import { useAuth, type AuthUser } from '@/lib/authContext';
 import ExitIntent from '@/components/cart/ExitIntent';
 import { apiRequest } from '@/lib/api';
-import { savePendingOrder, trackAddPaymentInfo, trackAddShippingInfo, trackBeginCheckout, trackPurchase, trackRetryPayment, type DLOrder } from '@/lib/gtm';
+import { trackAddPaymentInfo, trackAddShippingInfo, trackBeginCheckout, trackPaymentFailure, trackPurchase, trackRetryPayment, type DLOrder } from '@/lib/gtm';
 
 const PAYMENT_METHODS = [
-  { id: 'ONLINE', label: 'Pay Online in Full', sub: 'UPI, Credit/Debit Cards, NetBanking, Wallets via PhonePe', badge: 'Recommended' },
+  { id: 'ONLINE', label: 'Pay Online in Full', sub: 'UPI, Credit/Debit Cards, NetBanking, Wallets via Razorpay', badge: 'Recommended' },
   { id: 'PARTIAL_COD', label: 'Partial COD (20% Advance)', sub: 'Pay 20% advance online, pay balance on delivery · +₹30 convenience fee', badge: null },
   { id: 'COD', label: 'Cash on Delivery', sub: 'Pay when your order arrives · +₹80 convenience fee', badge: null },
 ];
+
+function loadRazorpayScript(): Promise<boolean> {
+  if (typeof window === 'undefined') return Promise.resolve(false);
+  if ((window as any).Razorpay) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const existing = document.querySelector('script[src="https://checkout.razorpay.com/v1/checkout.js"]');
+    if (existing) {
+      existing.addEventListener('load', () => resolve(true), { once: true });
+      existing.addEventListener('error', () => resolve(false), { once: true });
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.async = true;
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
 
 const DELIVERY_OPTIONS = [
   {
@@ -149,7 +168,10 @@ export default function CheckoutPage() {
   if (selectedMethod === 'PARTIAL_COD') amountToPayNow = Math.round(finalTotal * 0.20);
   else if (selectedMethod === 'COD') amountToPayNow = 0;
 
-  // PhonePe uses a redirect flow — no external script needed
+  // Preload Razorpay checkout script so the modal opens instantly when the shopper taps Pay
+  useEffect(() => {
+    void loadRazorpayScript();
+  }, []);
 
   const handleDeliveryTypeChange = (id: 'standard' | 'express') => {
     if (id === 'express') {
@@ -416,15 +438,94 @@ export default function CheckoutPage() {
         rewardPointsRedeemed: actualRedeemedPoints,
       };
       if (selectedMethod === 'ONLINE' || selectedMethod === 'PARTIAL_COD') {
-        const ppOrder = await apiRequest<{ success: boolean; orderId: string; merchantOrderId: string; redirectUrl: string; amount: number }>('/payment/create-order', { method: 'POST', body: JSON.stringify(orderPayload) });
-        // Store pending payment info in localStorage (cross-tab) and sessionStorage so the status page can verify after redirect
-        const pendingMeta = JSON.stringify({ orderId: ppOrder.orderId, merchantOrderId: ppOrder.merchantOrderId, paymentMode: selectedMethod });
-        try { localStorage.setItem('pendingPayment', pendingMeta); } catch { /* ignore */ }
-        try { sessionStorage.setItem('pendingPayment', pendingMeta); } catch { /* ignore */ }
-        // The purchase (or payment failure) event is sent from /payment/status once PhonePe reports back.
-        savePendingOrder({ ...orderSnapshot, orderId: ppOrder.orderId || ppOrder.merchantOrderId });
-        // Redirect user to PhonePe checkout page
-        window.location.href = ppOrder.redirectUrl;
+        const scriptLoaded = await loadRazorpayScript();
+        if (!scriptLoaded || !(window as any).Razorpay) {
+          throw new Error('Unable to load Razorpay payment gateway. Please check your connection and try again.');
+        }
+
+        const rzpOrder = await apiRequest<{
+          success: boolean;
+          orderId: string;
+          razorpayOrderId: string;
+          keyId?: string;
+          amount: number;
+          amountInPaise: number;
+          currency: string;
+        }>('/payment/create-order', { method: 'POST', body: JSON.stringify(orderPayload) });
+
+        const rzpKey = rzpOrder.keyId || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || '';
+        if (!rzpKey) {
+          await apiRequest('/payment/fail', { method: 'POST', body: JSON.stringify({ orderId: rzpOrder.orderId }) }).catch(() => {});
+          throw new Error('Razorpay key is not configured.');
+        }
+
+        const options = {
+          key: rzpKey,
+          amount: rzpOrder.amountInPaise || Math.round(rzpOrder.amount * 100),
+          currency: rzpOrder.currency || 'INR',
+          name: 'Make Us Sparkle',
+          description: selectedMethod === 'PARTIAL_COD' ? '20% Advance Order Payment' : 'Order Payment',
+          order_id: rzpOrder.razorpayOrderId,
+          prefill: {
+            name: shippingAddress?.name || user?.name || '',
+            email: user?.email || '',
+            contact: (shippingAddress?.phone || user?.phone || '').replace(/\D/g, '').slice(-10),
+          },
+          theme: { color: '#2d5a27' },
+          handler: async (response: {
+            razorpay_order_id: string;
+            razorpay_payment_id: string;
+            razorpay_signature: string;
+          }) => {
+            try {
+              const verifyRes = await apiRequest<{ success: boolean; state?: string; message?: string }>('/payment/verify', {
+                method: 'POST',
+                body: JSON.stringify({
+                  orderId: rzpOrder.orderId,
+                  razorpay_order_id: response.razorpay_order_id,
+                  razorpay_payment_id: response.razorpay_payment_id,
+                  razorpay_signature: response.razorpay_signature,
+                }),
+              });
+              if (verifyRes?.state === 'paid') {
+                trackPurchase({ ...orderSnapshot, orderId: rzpOrder.orderId });
+                if (typeof window !== 'undefined') localStorage.removeItem('sparkle_affiliate');
+                clearCart();
+                setOrderPlaced(true);
+              } else {
+                showPayError(verifyRes?.message || 'Your payment is being confirmed. Please check My Orders shortly.');
+              }
+            } catch (verifyErr) {
+              const verifyMsg = verifyErr instanceof Error && verifyErr.message ? verifyErr.message : 'Payment verification failed. Please contact support.';
+              trackPaymentFailure({ ...orderSnapshot, orderId: rzpOrder.orderId }, verifyMsg);
+              showPayError(verifyMsg);
+            } finally {
+              setLoading(false);
+            }
+          },
+          modal: {
+            ondismiss: async () => {
+              await apiRequest('/payment/fail', {
+                method: 'POST',
+                body: JSON.stringify({ orderId: rzpOrder.orderId }),
+              }).catch(() => {});
+              setLoading(false);
+            },
+          },
+        };
+
+        const rzp = new (window as any).Razorpay(options);
+        rzp.on('payment.failed', async (resp: { error?: { description?: string } }) => {
+          await apiRequest('/payment/fail', {
+            method: 'POST',
+            body: JSON.stringify({ orderId: rzpOrder.orderId }),
+          }).catch(() => {});
+          const failMsg = resp?.error?.description || 'Payment failed. Please try again.';
+          trackPaymentFailure({ ...orderSnapshot, orderId: rzpOrder.orderId }, failMsg);
+          showPayError(failMsg);
+          setLoading(false);
+        });
+        rzp.open();
       } else {
         const created = await apiRequest<{ order?: { _id?: string } }>('/orders/create', { method: 'POST', body: JSON.stringify(orderPayload) });
         trackPurchase({ ...orderSnapshot, orderId: created?.order?._id });
@@ -1181,7 +1282,7 @@ export default function CheckoutPage() {
                       </div>
                       {isActive && method.id === 'PARTIAL_COD' && (
                         <div className="ck-cod-note">
-                          Pay <strong>₹{Math.round(finalTotal * 0.20).toLocaleString('en-IN')} now</strong> via PhonePe (20% required upfront). Balance of <strong>₹{(finalTotal - Math.round(finalTotal * 0.20)).toLocaleString('en-IN')}</strong> collected on delivery.
+                          Pay <strong>₹{Math.round(finalTotal * 0.20).toLocaleString('en-IN')} now</strong> via Razorpay (20% required upfront). Balance of <strong>₹{(finalTotal - Math.round(finalTotal * 0.20)).toLocaleString('en-IN')}</strong> collected on delivery.
                         </div>
                       )}
                       {isActive && method.id === 'COD' && (
@@ -1395,7 +1496,7 @@ export default function CheckoutPage() {
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" />
                 </svg>
-                100% Secure &amp; Encrypted Payment via PhonePe
+                100% Secure &amp; Encrypted Payment via Razorpay
               </div>
             </div>
 

@@ -9,7 +9,7 @@
 import Order from "../models/order.model.js";
 import User from "../models/user.model.js";
 import Coupon from "../models/coupon.model.js";
-import { phonePeClient } from "../config/payment.config.js";
+import { razorpayClient } from "../config/payment.config.js";
 import inventoryService from "./inventory.service.js";
 import emailService from "./email.service.js";
 import affiliateService from "./affiliate.service.js";
@@ -45,7 +45,7 @@ export async function failPendingOrder(orderId) {
 }
 
 /** Payment confirmed: mark paid and run the one-time side effects. Returns the order, and whether THIS call did the work. */
-export async function completePaidOrder(orderId, { transactionId = null, paidPaise = NaN } = {}) {
+export async function completePaidOrder(orderId, { transactionId = null, signature = null, paidPaise = NaN } = {}) {
 	const current = await Order.findById(orderId);
 	if (!current) throw new Error("Order not found");
 	if (current.paymentStatus === "paid" || current.paymentStatus === "partial_paid") return { order: current, didWork: false };
@@ -54,15 +54,19 @@ export async function completePaidOrder(orderId, { transactionId = null, paidPai
 	if (Number.isFinite(paidPaise) && paidPaise < expectedPaise) throw new Error("Paid amount does not match the order amount");
 
 	const isPartialCod = current.paymentMode === "PARTIAL_COD";
+	const updateFields = {
+		paymentStatus: isPartialCod ? "partial_paid" : "paid",
+		paidAmount: isPartialCod ? Number(current.advanceAmount || current.totalAmount || 0) : Number(current.totalAmount || 0),
+		razorpayPaymentId: transactionId,
+		status: "placed",
+	};
+	if (signature) {
+		updateFields.razorpaySignature = signature;
+	}
 	const order = await Order.findOneAndUpdate(
 		{ _id: orderId, paymentStatus: "pending" },
 		{
-			$set: {
-				paymentStatus: isPartialCod ? "partial_paid" : "paid",
-				paidAmount: isPartialCod ? Number(current.advanceAmount || current.totalAmount || 0) : Number(current.totalAmount || 0),
-				phonePeTransactionId: transactionId,
-				status: "placed",
-			},
+			$set: updateFields,
 		},
 		{ returnDocument: "after" }
 	);
@@ -89,33 +93,34 @@ export async function completePaidOrder(orderId, { transactionId = null, paidPai
 }
 
 /**
- * Ask PhonePe what happened to an order's payment and bring our record in line.
+ * Ask Razorpay what happened to an order's payment and bring our record in line.
  * @returns "paid" | "failed" | "pending"
  */
 export async function settleOrderPayment(order) {
 	if (order.paymentStatus === "paid" || order.paymentStatus === "partial_paid") return "paid";
 	if (order.paymentStatus !== "pending") return "failed";
-	if (!phonePeClient) throw new Error("PhonePe credentials are not configured");
+	if (!razorpayClient) throw new Error("Razorpay credentials are not configured");
+	if (!order.razorpayOrderId) return "pending";
 
-	const res = await phonePeClient.getOrderStatus(order.phonePeOrderId);
-	const state = res?.state; // COMPLETED | FAILED | PENDING
-	if (state === "COMPLETED") {
-		await completePaidOrder(order._id, { transactionId: res?.paymentDetails?.[0]?.transactionId || null, paidPaise: Number(res?.amount) });
+	const rzpOrder = await razorpayClient.orders.fetch(order.razorpayOrderId);
+	if (rzpOrder?.status === "paid") {
+		const paymentsRes = await razorpayClient.orders.fetchPayments(order.razorpayOrderId);
+		const captured = (paymentsRes?.items || []).find((p) => p.status === "captured") || (paymentsRes?.items || [])[0];
+		await completePaidOrder(order._id, {
+			transactionId: captured?.id || null,
+			paidPaise: Number(rzpOrder.amount_paid),
+		});
 		return "paid";
-	}
-	if (state === "FAILED" || state === "CANCELLED") {
-		await failPendingOrder(order._id);
-		return "failed";
 	}
 	return "pending";
 }
 
 const SWEEP_EVERY_MS = 5 * 60 * 1000;
-const GIVE_UP_AFTER_MS = 45 * 60 * 1000; // PhonePe sessions expire well before this
+const GIVE_UP_AFTER_MS = 45 * 60 * 1000; // Checkout sessions expire well before this
 const LOOKBACK_MS = 3 * 24 * 60 * 60 * 1000;
 
 /**
- * Orders whose shopper never came back (closed the PhonePe tab, lost signal…):
+ * Orders whose shopper never came back (closed the Razorpay modal, lost signal…):
  * complete them if the money did arrive, cancel them and return points/coupons if it never will.
  */
 export async function sweepStalePayments() {
@@ -123,7 +128,7 @@ export async function sweepStalePayments() {
 	const stale = await Order.find({
 		paymentStatus: "pending",
 		paymentMode: { $in: ["ONLINE", "PARTIAL_COD"] },
-		phonePeOrderId: { $exists: true },
+		razorpayOrderId: { $exists: true, $ne: null },
 		createdAt: { $lte: new Date(now - 10 * 60 * 1000), $gte: new Date(now - LOOKBACK_MS) },
 	}).limit(50);
 
@@ -138,7 +143,7 @@ export async function sweepStalePayments() {
 }
 
 export function startPaymentSweeper() {
-	if (!phonePeClient) return null; // nothing to reconcile without a payment provider
+	if (!razorpayClient) return null; // nothing to reconcile without a payment provider
 	const run = () => sweepStalePayments().catch((e) => console.error("[orderLifecycle] sweep failed:", e.message));
 	setTimeout(run, 30 * 1000);
 	const timer = setInterval(run, SWEEP_EVERY_MS);

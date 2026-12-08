@@ -72,3 +72,46 @@ export async function verifyEmail(req, res) {
 		res.status(400).json({ success: false, message: error.message });
 	}
 }
+
+export async function sendOtp(req, res) {
+	try {
+		const { phone } = req.body;
+		const result = await authService.sendOtp(phone);
+		res.json(result);
+	} catch (error) {
+		console.error("Send OTP error:", error);
+		res.status(400).json({ success: false, message: error.message });
+	}
+}
+
+export async function resendOtp(req, res) {
+	try {
+		const { phone, retryType } = req.body;
+		const result = await authService.resendOtp(phone, retryType);
+		res.json(result);
+	} catch (error) {
+		console.error("Resend OTP error:", error);
+		res.status(400).json({ success: false, message: error.message });
+	}
+}
+
+export async function verifyOtp(req, res) {
+	try {
+		const { phone, otp } = req.body;
+		const result = await authService.verifyOtp(phone, otp);
+		res.json(result);
+	} catch (error) {
+		console.error("Verify OTP error:", error);
+		res.status(400).json({ success: false, message: error.message });
+	}
+}
+
+export async function completeOtpSignup(req, res) {
+	try {
+		const result = await authService.completeOtpSignup(req.body);
+		res.status(201).json(result);
+	} catch (error) {
+		console.error("Complete OTP signup error:", error);
+		res.status(400).json({ success: false, message: error.message });
+	}
+}

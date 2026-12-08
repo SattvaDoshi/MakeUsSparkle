@@ -6,6 +6,7 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { fetchProductById, fetchProductReviews, submitProductReview, type CatalogProduct, type ReviewData } from '@/lib/catalogApi';
 import { useAuth } from '@/lib/authContext';
+import { trackProductView } from '@/lib/gtm';
 import { useCart } from '@/lib/cartContext';
 import { fireConfetti } from '@/components/cart/ConfettiManager';
 import { useWishlist } from '@/lib/wishlistContext';
@@ -716,6 +717,11 @@ export default function ProductDetailPage({ slug }: { slug: string }) {
     return () => { mounted = false; };
   }, [slug]);
 
+  // Data layer: productView once per product shown.
+  useEffect(() => {
+    if (product) trackProductView(product);
+  }, [product?.sourceId]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     if (product?.sourceId) {
       fetchProductReviews(product.sourceId).then(setProductReviews);
@@ -859,6 +865,7 @@ export default function ProductDetailPage({ slug }: { slug: string }) {
     originalPrice: price, image: displayImg, category: product.category || '',
     href: product.href || `/products/${product.sourceId}`, colors: normalizedColors,
     badge: product.badge ?? null, rating: product.rating ?? 0, reviewCount: product.reviewCount ?? 0,
+    sourceId: product.sourceId, sku: product.sku,
   } : null;
 
   const handleWishToggle = useCallback(() => { if (!wishlistItem) return; toggleItem(wishlistItem); }, [toggleItem, wishlistItem]);
@@ -934,9 +941,18 @@ export default function ProductDetailPage({ slug }: { slug: string }) {
     (sizeOptions.length === 0 || sel.size !== '')
   );
 
+  const getSelectionErrorMessage = useCallback((action: 'proceeding' | 'adding to cart') => {
+    const missingColor = normalizedColors.length > 0 && selections.some(sel => sel.colorIndex === -1);
+    const missingSize = sizeOptions.length > 0 && selections.some(sel => sel.size === '');
+    if (missingColor && missingSize) return `Please select a color and size before ${action}.`;
+    if (missingColor) return `Please select a color before ${action}.`;
+    if (missingSize) return `Please select a size before ${action}.`;
+    return `Please complete your selection before ${action}.`;
+  }, [normalizedColors.length, sizeOptions.length, selections]);
+
   const handleBuyNow = useCallback(() => {
     if (!isSelectionComplete) {
-      setErrorToast('Please select a color and size before proceeding.');
+      setErrorToast(getSelectionErrorMessage('proceeding'));
       return;
     }
     if (Number(currentStock) <= 0) {
@@ -946,11 +962,11 @@ export default function ProductDetailPage({ slug }: { slug: string }) {
     const items = buildCartItems(); if (items.length === 0) return;
     items.forEach(item => addItem(item, false));
     router.push('/cart');
-  }, [buildCartItems, addItem, router, isSelectionComplete, currentStock]);
+  }, [buildCartItems, addItem, router, isSelectionComplete, currentStock, getSelectionErrorMessage]);
 
   const handleAddToCart = useCallback(() => {
     if (!isSelectionComplete) {
-      setErrorToast('Please select a color and size before adding to cart.');
+      setErrorToast(getSelectionErrorMessage('adding to cart'));
       return;
     }
     if (Number(currentStock) <= 0) {
@@ -963,7 +979,7 @@ export default function ProductDetailPage({ slug }: { slug: string }) {
     setCartAnim(true); setSparkleAnim(true);
     later(() => setCartAnim(false), 700, 'cartAnim');
     later(() => setSparkleAnim(false), 800, 'sparkleAnim');
-  }, [buildCartItems, addItem, isSelectionComplete, currentStock, later]);
+  }, [buildCartItems, addItem, isSelectionComplete, currentStock, later, getSelectionErrorMessage]);
 
   const handleColorChange = useCallback((productIndex: number, colorIndex: number) => {
     setSelections(prev => {
@@ -1119,16 +1135,23 @@ export default function ProductDetailPage({ slug }: { slug: string }) {
 
       {/* Error Toast */}
       {errorToast && (
-        <div style={{
-          position: 'fixed', bottom: '40px', left: '50%', transform: 'translateX(-50%)',
-          background: 'var(--red)', color: 'white', padding: '14px 24px',
-          borderRadius: '18px', fontSize: '13px', fontWeight: 600, zIndex: 9999,
-          boxShadow: '0 12px 32px rgba(192, 57, 43, 0.35)', animation: 'fadeUp 0.35s ease both',
-          fontFamily: 'Jost, sans-serif', letterSpacing: '.03em',
-          whiteSpace: 'normal', textAlign: 'center', lineHeight: 1.45,
-          width: 'max-content', maxWidth: 'calc(100vw - 32px)',
-        }}>
-          {errorToast}
+        <div
+          role="alert"
+          style={{
+            position: 'fixed', bottom: '28px', left: '16px', right: '16px',
+            display: 'flex', justifyContent: 'center', pointerEvents: 'none', zIndex: 9999,
+          }}
+        >
+          <div style={{
+            background: 'var(--red)', color: 'white', padding: '14px 22px',
+            borderRadius: '18px', fontSize: '13px', fontWeight: 600,
+            boxShadow: '0 12px 32px rgba(192, 57, 43, 0.35)', animation: 'fadeUp 0.35s ease both',
+            fontFamily: 'Jost, sans-serif', letterSpacing: '.03em',
+            whiteSpace: 'normal', textAlign: 'center', lineHeight: 1.45,
+            maxWidth: '420px', pointerEvents: 'auto',
+          }}>
+            {errorToast}
+          </div>
         </div>
       )}
 
@@ -1418,7 +1441,7 @@ export default function ProductDetailPage({ slug }: { slug: string }) {
 
                   {sizeOptions.length > 0 && (
                     <>
-                      <p className="pdp-section-label">Size: <span>{sel.size || sizeOptions[0]}</span></p>
+                      <p className="pdp-section-label">Size: <span>{sel.size || 'Select a size'}</span></p>
                       <div className="pdp-sizes">
                         {sizeOptions.map((size) => {
                           const isAvailable = Boolean(variants.find((v) => normalizeText(v.color) === selectedColorLabel && normalizeText(v.size) === normalizeText(size)) || variants.some((v) => normalizeText(v.size) === normalizeText(size)));

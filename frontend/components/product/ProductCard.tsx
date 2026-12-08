@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState, type CSSProperties, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
+import { trackProductClick, trackProductImpression } from '@/lib/gtm';
 import Link from 'next/link';
 import { useWishlist } from '@/lib/wishlistContext';
 import { cdnImage } from '@/lib/cdn';
@@ -115,6 +116,8 @@ export default function ProductCard({
       badge: badge ?? null,
       rating: product.rating,
       reviewCount: product.reviewCount,
+      sourceId: product.sourceId,
+      sku: product.sku,
     });
     setWishPop(true);
     setTimeout(() => setWishPop(false), 500);
@@ -147,8 +150,26 @@ export default function ProductCard({
 
   const hasRating = (product.rating ?? 0) > 0;
 
+  // Data layer: productImpression once half the card is on screen, productClick with the same position.
+  const cardRef = useRef<HTMLElement>(null);
+  const position = useRef<number | undefined>(undefined);
+  const trackedProduct = useRef({ ...product, href: target });
+  useEffect(() => { trackedProduct.current = { ...product, href: target }; });
+  useEffect(() => {
+    const el = cardRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver((entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      io.disconnect();
+      position.current = trackProductImpression(trackedProduct.current) || position.current;
+    }, { threshold: 0.5 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [product.id]);
+
   return (
     <article
+      ref={cardRef}
       className={`${styles.card}${isOutOfStock ? ` ${styles.soldOut}` : ''} ${className}`}
       style={style}
     >
@@ -210,7 +231,7 @@ export default function ProductCard({
         {product.category && <span className={styles.eyebrow}>{product.category}</span>}
 
         <h3 className={styles.name}>
-          <Link href={target} className={styles.link}>{name}</Link>
+          <Link href={target} className={styles.link} onClick={() => trackProductClick(trackedProduct.current, position.current)}>{name}</Link>
         </h3>
 
         <div className={styles.priceRow}>

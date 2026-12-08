@@ -11,6 +11,7 @@ import { useWishlist } from '@/lib/wishlistContext';
 import Link from 'next/link';
 import { fetchProductById, fetchProductReviews, submitProductReview, type CatalogProduct, type ReviewData } from '@/lib/catalogApi';
 import { useAuth } from '@/lib/authContext';
+import { trackProductView } from '@/lib/gtm';
 import { PDP_THEME_CSS } from './pdp/pdpTheme';
 import { PDP_BASE_CSS } from './pdp/pdpBase';
 import PdpGallery from './pdp/PdpGallery';
@@ -834,6 +835,11 @@ export default function CharmProductDetailPage({ slug }: { slug: string }) {
     return () => { mounted = false; };
   }, [slug]);
 
+  // Data layer: productView once per product shown.
+  useEffect(() => {
+    if (product) trackProductView(product);
+  }, [product?.sourceId]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     if (product?.sourceId) fetchProductReviews(product.sourceId).then(setProductReviews);
   }, [product?.sourceId]);
@@ -943,7 +949,7 @@ export default function CharmProductDetailPage({ slug }: { slug: string }) {
 
   const handleWishToggle = useCallback(() => {
     if (!product) return;
-    toggleItem({ id: product.id, name: product.name || 'Product', price: totalCharmPrice, originalPrice: totalCharmOriginalPrice, image: displayImg, category: product.category || '', href: product.href || `/products/${product.sourceId}`, colors: normalizedColors, badge: product.badge ?? null, rating: product.rating ?? 0, reviewCount: product.reviewCount ?? 0 });
+    toggleItem({ id: product.id, name: product.name || 'Product', price: totalCharmPrice, originalPrice: totalCharmOriginalPrice, image: displayImg, category: product.category || '', href: product.href || `/products/${product.sourceId}`, colors: normalizedColors, badge: product.badge ?? null, rating: product.rating ?? 0, reviewCount: product.reviewCount ?? 0, sourceId: product.sourceId, sku: product.sku });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [toggleItem, product, totalCharmPrice, totalCharmOriginalPrice, displayImg, normalizedColors]);
 
@@ -1832,16 +1838,23 @@ export default function CharmProductDetailPage({ slug }: { slug: string }) {
 
       {/* Error Toast */}
       {errorToast && (
-        <div style={{
-          position: 'fixed', bottom: '40px', left: '50%', transform: 'translateX(-50%)',
-          background: 'var(--red)', color: 'white', padding: '14px 22px',
-          borderRadius: '18px', fontSize: '13px', fontWeight: 600, zIndex: 9999,
-          boxShadow: '0 12px 32px rgba(192, 57, 43, 0.35)', animation: 'fadeUp 0.35s ease both',
-          fontFamily: 'Jost, sans-serif', letterSpacing: '.03em',
-          whiteSpace: 'normal', textAlign: 'center', lineHeight: 1.45,
-          width: 'max-content', maxWidth: 'calc(100vw - 32px)',
-        }}>
-          {errorToast}
+        <div
+          role="alert"
+          style={{
+            position: 'fixed', bottom: '28px', left: '16px', right: '16px',
+            display: 'flex', justifyContent: 'center', pointerEvents: 'none', zIndex: 9999,
+          }}
+        >
+          <div style={{
+            background: 'var(--red)', color: 'white', padding: '14px 22px',
+            borderRadius: '18px', fontSize: '13px', fontWeight: 600,
+            boxShadow: '0 12px 32px rgba(192, 57, 43, 0.35)', animation: 'fadeUp 0.35s ease both',
+            fontFamily: 'Jost, sans-serif', letterSpacing: '.03em',
+            whiteSpace: 'normal', textAlign: 'center', lineHeight: 1.45,
+            maxWidth: '420px', pointerEvents: 'auto',
+          }}>
+            {errorToast}
+          </div>
         </div>
       )}
     </>

@@ -12,6 +12,7 @@ import { useCart, GIFT_OPTIONS } from '@/lib/cartContext';
 import { useAuth, type AuthUser } from '@/lib/authContext';
 import ExitIntent from '@/components/cart/ExitIntent';
 import { apiRequest } from '@/lib/api';
+import { trackAddPaymentInfo, trackAddShippingInfo, trackBeginCheckout, trackPaymentFailure, trackPurchase, trackRetryPayment, type DLOrder } from '@/lib/gtm';
 
 const PAYMENT_METHODS = [
   { id: 'ONLINE', label: 'Pay Online in Full', sub: 'UPI, Credit/Debit Cards, NetBanking, Wallets via Razorpay', badge: 'Recommended' },
@@ -278,6 +279,7 @@ export default function CheckoutPage() {
     if (!bill) { setStepError('Please select a billing address.'); return; }
     if (stockIssueCount > 0) { setStepError('Some items in your cart are out of stock or over the quantity left. Please update your cart first.'); return; }
     setStepError('');
+    trackAddShippingInfo(dlOrder({ shippingAddress: ship, billingAddress: bill }));
     setStep(2);
   };
 
@@ -285,6 +287,28 @@ export default function CheckoutPage() {
     setPayError(msg);
     setTimeout(() => document.getElementById('ck-pay-error')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
   };
+
+  // Data layer: what this order looks like, for the GA4 checkout events, purchase and payment failure.
+  const dlOrder = (extra: Partial<DLOrder> = {}): DLOrder => ({
+    items,
+    cartTotal: items.reduce((s, i) => s + i.price * i.qty, 0),
+    grandTotal: finalTotal,
+    discountAmount: discountAmount + autoDiscountAmount,
+    couponCode: discountCode || undefined,
+    offerDetail: appliedOffers.map((o) => o.title).join(', ') || undefined,
+    shippingAmount: deliveryCharge,
+    shippingTier: deliveryType,
+    ...extra,
+  });
+
+  // begin_checkout once per visit to checkout, once the saved cart has loaded.
+  const checkoutTracked = useRef(false);
+  useEffect(() => {
+    if (checkoutTracked.current || !hydrated || authLoading || items.length === 0) return;
+    checkoutTracked.current = true;
+    trackBeginCheckout(dlOrder({ shippingAddress: user?.addresses?.[0] ?? null }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated, authLoading, items.length]);
 
   const handlePay = useCallback(async () => {
     if (!selectedMethod || loading) return;
@@ -298,6 +322,10 @@ export default function CheckoutPage() {
     if (!billingAddress) { showPayError('Please select a billing address.'); return; }
 
     setLoading(true);
+    // Paying again after a failed payment.
+    trackRetryPayment(selectedMethod);
+    const orderSnapshot = dlOrder({ paymentMethod: selectedMethod, shippingAddress, billingAddress });
+    trackAddPaymentInfo(orderSnapshot);
     try {
       const affiliateRef = typeof window !== 'undefined' ? localStorage.getItem('sparkle_affiliate') : null;
       let affiliateData: { code?: string; linkCode?: string; productId?: string } | null = null;
@@ -460,6 +488,7 @@ export default function CheckoutPage() {
                 }),
               });
               if (verifyRes?.state === 'paid') {
+                trackPurchase({ ...orderSnapshot, orderId: rzpOrder.orderId });
                 if (typeof window !== 'undefined') localStorage.removeItem('sparkle_affiliate');
                 clearCart();
                 setOrderPlaced(true);
@@ -468,6 +497,7 @@ export default function CheckoutPage() {
               }
             } catch (verifyErr) {
               const verifyMsg = verifyErr instanceof Error && verifyErr.message ? verifyErr.message : 'Payment verification failed. Please contact support.';
+              trackPaymentFailure({ ...orderSnapshot, orderId: rzpOrder.orderId }, verifyMsg);
               showPayError(verifyMsg);
             } finally {
               setLoading(false);
@@ -490,12 +520,15 @@ export default function CheckoutPage() {
             method: 'POST',
             body: JSON.stringify({ orderId: rzpOrder.orderId }),
           }).catch(() => {});
-          showPayError(resp?.error?.description || 'Payment failed. Please try again.');
+          const failMsg = resp?.error?.description || 'Payment failed. Please try again.';
+          trackPaymentFailure({ ...orderSnapshot, orderId: rzpOrder.orderId }, failMsg);
+          showPayError(failMsg);
           setLoading(false);
         });
         rzp.open();
       } else {
-        await apiRequest('/orders/create', { method: 'POST', body: JSON.stringify(orderPayload) });
+        const created = await apiRequest<{ order?: { _id?: string } }>('/orders/create', { method: 'POST', body: JSON.stringify(orderPayload) });
+        trackPurchase({ ...orderSnapshot, orderId: created?.order?._id });
         if (typeof window !== 'undefined') localStorage.removeItem('sparkle_affiliate');
         clearCart(); setOrderPlaced(true);
       }

@@ -1,4 +1,5 @@
 "use client";
+import { promoAttrs } from "@/lib/gtm";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
@@ -77,14 +78,15 @@ const toSlide = (b: ApiBanner): Slide => {
   };
 };
 
-function CardLink({ href, className, label, style, children }: {
+function CardLink({ href, className, label, style, children, track }: {
   href: string; className: string; label: string; style?: React.CSSProperties; children: React.ReactNode;
+  track?: ReturnType<typeof promoAttrs>;
 }) {
-  if (!href) return <div className={className} style={style} aria-label={label}>{children}</div>;
+  if (!href) return <div className={className} style={style} aria-label={label} {...track}>{children}</div>;
   if (/^https?:\/\//i.test(href)) {
-    return <a href={href} className={className} style={style} aria-label={label}>{children}</a>;
+    return <a href={href} className={className} style={style} aria-label={label} {...track}>{children}</a>;
   }
-  return <Link href={href} className={className} style={style} aria-label={label}>{children}</Link>;
+  return <Link href={href} className={className} style={style} aria-label={label} {...track}>{children}</Link>;
 }
 
 export default function PromoSection() {
@@ -230,6 +232,7 @@ export default function PromoSection() {
                     className={styles.card}
                     style={{ ["--i" as string]: i } as React.CSSProperties}
                     label={`${s.title}${s.cta ? ` — ${s.cta}` : ""}`}
+                    track={promoAttrs({ id: s.id, name: s.title, creative: "homepage_promo_card", position: `homepage_hot_${i + 1}` })}
                   >
                     <div className={styles.media}>
                       <Image

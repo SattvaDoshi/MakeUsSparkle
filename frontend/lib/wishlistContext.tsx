@@ -1,6 +1,7 @@
 'use client';
 
-import { createContext, useContext, useState, useCallback, ReactNode } from 'react';
+import { createContext, useContext, useState, useCallback, useEffect, useRef, ReactNode } from 'react';
+import { trackAddToWishlist, trackRemoveFromWishlist } from '@/lib/gtm';
 
 export interface WishlistItem {
   id: number;
@@ -14,6 +15,9 @@ export interface WishlistItem {
   badge?: string | null;
   rating?: number;
   reviewCount?: number;
+  /** For analytics: the catalog id and SKU, when the page adding the item has them. */
+  sourceId?: string;
+  sku?: string;
 }
 
 interface WishlistContextType {
@@ -29,15 +33,25 @@ const WishlistContext = createContext<WishlistContextType | null>(null);
 export function WishlistProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<WishlistItem[]>([]);
 
+  // Latest list, so add/remove/toggle can tell what really changed (and report it) without new identities.
+  const itemsRef = useRef(items);
+  useEffect(() => { itemsRef.current = items; }, [items]);
+
   const addItem = useCallback((item: WishlistItem) => {
+    if (!itemsRef.current.some(i => i.id === item.id)) trackAddToWishlist(item);
     setItems(prev => prev.find(i => i.id === item.id) ? prev : [...prev, item]);
   }, []);
 
   const removeItem = useCallback((id: number) => {
+    const gone = itemsRef.current.find(i => i.id === id);
+    if (gone) trackRemoveFromWishlist(gone);
     setItems(prev => prev.filter(i => i.id !== id));
   }, []);
 
   const toggleItem = useCallback((item: WishlistItem) => {
+    const existing = itemsRef.current.find(i => i.id === item.id);
+    if (existing) trackRemoveFromWishlist(existing);
+    else trackAddToWishlist(item);
     setItems(prev =>
       prev.find(i => i.id === item.id)
         ? prev.filter(i => i.id !== item.id)

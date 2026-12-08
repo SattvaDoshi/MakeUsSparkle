@@ -8,10 +8,12 @@ import {
   useCallback,
   ReactNode,
   useState,
+  useRef,
 } from 'react';
 import { applyCouponToCart, fetchProductById } from '@/lib/catalogApi';
 import { getApiUrl } from '@/lib/api';
 import { usePathname } from 'next/navigation';
+import { trackAddToCart, trackRemoveFromCart, trackViewCart } from '@/lib/gtm';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 export interface CartItem {
@@ -410,13 +412,28 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
   }, [state, hydrated]);
 
+  // Latest items, so removeItem can report which line went without changing identity on every cart update.
+  const itemsRef = useRef(state.items);
+  useEffect(() => { itemsRef.current = state.items; }, [state.items]);
+
 const addItem = useCallback(
-  (item: Omit<CartItem, 'qty'>, openDrawer = true) =>
-    dispatch({ type: 'ADD_ITEM', payload: item, openDrawer }),
+  (item: Omit<CartItem, 'qty'>, openDrawer = true) => {
+    dispatch({ type: 'ADD_ITEM', payload: item, openDrawer });
+    trackAddToCart({ ...item, qty: 1 });
+  },
   []
 );
-  const removeItem     = useCallback((id: string, colorHex: string) => dispatch({ type: 'REMOVE_ITEM', payload: { id, colorHex } }), []);
-  const updateQty      = useCallback((id: string, colorHex: string, qty: number) => dispatch({ type: 'UPDATE_QTY', payload: { id, colorHex, qty } }), []);
+  const removeItem     = useCallback((id: string, colorHex: string) => {
+    const line = itemsRef.current.find((i) => isLine(i, id, colorHex));
+    dispatch({ type: 'REMOVE_ITEM', payload: { id, colorHex } });
+    if (line) trackRemoveFromCart(line);
+  }, []);
+  const updateQty      = useCallback((id: string, colorHex: string, qty: number) => {
+    // Dropping a line to 0 removes it, so it counts as a removal.
+    const line = qty <= 0 ? itemsRef.current.find((i) => isLine(i, id, colorHex)) : undefined;
+    dispatch({ type: 'UPDATE_QTY', payload: { id, colorHex, qty } });
+    if (line) trackRemoveFromCart(line);
+  }, []);
   const openDrawer     = useCallback(() => dispatch({ type: 'OPEN_DRAWER' }), []);
   const closeDrawer    = useCallback(() => dispatch({ type: 'CLOSE_DRAWER' }), []);
   const toggleGift     = useCallback((val?: boolean) => dispatch({ type: 'TOGGLE_GIFT', payload: val }), []);
@@ -761,6 +778,21 @@ const addItem = useCallback(
       return { success: false, message };
     }
   }, [sub, state.items]);
+
+  // viewCart: when the cart drawer opens, and on the cart page once the saved cart has loaded.
+  const onCartPage = pathname === '/cart';
+  useEffect(() => {
+    if (!hydrated || !(state.isDrawerOpen || onCartPage)) return;
+    trackViewCart({
+      items: state.items,
+      cartTotal: sub,
+      grandTotal: finalTotal,
+      discountAmount: state.discountAmount + Math.round(autoDiscountAmount),
+      couponCode: state.discountCode || undefined,
+    });
+    // Only on open / arrival: totals changing while the cart is open is not a new view.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated, state.isDrawerOpen, onCartPage]);
 
   const value: CartContextValue = {
     state,

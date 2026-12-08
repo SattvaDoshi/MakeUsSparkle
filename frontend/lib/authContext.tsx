@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { apiRequest, getStoredAuthToken } from "./api";
+import { trackLogout } from "./gtm";
 
 export type AuthUser = {
 	_id: string;
@@ -88,6 +89,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 	};
 
 	const signOut = () => {
+		if (user) trackLogout(user);
 		setToken(null);
 		setUser(null);
 		setLoading(false);

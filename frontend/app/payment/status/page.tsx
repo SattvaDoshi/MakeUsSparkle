@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { apiRequest } from '@/lib/api';
 import { useCart } from '@/lib/cartContext';
+import { takePendingOrder, trackPageView, trackPaymentFailure, trackPurchase, type DLOrder } from '@/lib/gtm';
 
 function PaymentStatusContent() {
   const searchParams = useSearchParams();
@@ -20,11 +21,15 @@ function PaymentStatusContent() {
     started.current = true;
 
     let stored: { orderId?: string; merchantOrderId?: string; paymentMode?: string } = {};
-    try { stored = JSON.parse(sessionStorage.getItem('pendingPayment') || '{}'); } catch { /* ignore a corrupt entry */ }
+    try {
+      const raw = localStorage.getItem('pendingPayment') ?? sessionStorage.getItem('pendingPayment') ?? '{}';
+      stored = JSON.parse(raw);
+    } catch { /* ignore a corrupt entry */ }
 
     const orderId = searchParams.get('orderId') || stored.orderId;
     const merchantOrderId = searchParams.get('merchantOrderId') || stored.merchantOrderId;
     if (!orderId || !merchantOrderId) {
+      trackPageView('paymentstatuspage');
       setStatus('error');
       setMessage('Missing payment information.');
       return;
@@ -39,12 +44,43 @@ function PaymentStatusContent() {
     const ATTEMPTS = 8;
     for (let i = 0; i < ATTEMPTS; i++) {
       try {
-        const res = await apiRequest<{ state?: 'paid' | 'pending' }>('/payment/verify', {
+        const res = await apiRequest<{
+          state?: 'paid' | 'pending';
+          order?: {
+            _id?: string;
+            phonePeOrderId?: string;
+            totalAmount?: number;
+            deliveryCharge?: number;
+            deliveryType?: string;
+            discountAmount?: number;
+            autoDiscountAmount?: number;
+            discountCode?: string;
+            paymentMode?: string;
+            items?: Array<DLOrder['items'][number] & { quantity?: number }>;
+          };
+        }>('/payment/verify', {
           method: 'POST',
           body: JSON.stringify({ orderId, merchantOrderId, paymentMode }),
         });
         if (res?.state !== 'pending') {
-          sessionStorage.removeItem('pendingPayment');
+          try { localStorage.removeItem('pendingPayment'); } catch { /* ignore */ }
+          try { sessionStorage.removeItem('pendingPayment'); } catch { /* ignore */ }
+          const storedOrder = takePendingOrder();
+          const serverOrder: DLOrder | null = res?.order
+            ? {
+                orderId: res.order._id || orderId,
+                items: res.order.items || [],
+                grandTotal: res.order.totalAmount ?? 0,
+                shippingAmount: res.order.deliveryCharge,
+                shippingTier: res.order.deliveryType,
+                discountAmount: (res.order.discountAmount || 0) + (res.order.autoDiscountAmount || 0),
+                couponCode: res.order.discountCode,
+                paymentMethod: res.order.paymentMode || paymentMode,
+              }
+            : null;
+          const order = storedOrder ?? serverOrder;
+          trackPageView('successpage');
+          if (order) trackPurchase(order);
           clearCart();
           setStatus('success');
           return;
@@ -52,7 +88,11 @@ function PaymentStatusContent() {
       } catch (err: unknown) {
         const error = err as Error;
         console.warn('Payment verification failed:', error.message);
-        sessionStorage.removeItem('pendingPayment');
+        try { localStorage.removeItem('pendingPayment'); } catch { /* ignore */ }
+        try { sessionStorage.removeItem('pendingPayment'); } catch { /* ignore */ }
+        const order = takePendingOrder();
+        trackPageView('failurepage');
+        if (order) trackPaymentFailure(order, error.message);
         setStatus('failed');
         setMessage(error.message || 'Payment could not be verified. Please contact support.');
         return;
@@ -60,6 +100,7 @@ function PaymentStatusContent() {
       if (i < ATTEMPTS - 1) await new Promise((r) => setTimeout(r, 4000));
     }
     // Still processing. The order is kept safe on the server and finished automatically; the cart stays so nothing is lost.
+    trackPageView('paymentstatuspage');
     setStatus('pending');
   }
 

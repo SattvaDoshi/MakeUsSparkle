@@ -3,8 +3,9 @@ import mongoose from "mongoose";
 const userSchema = new mongoose.Schema(
   {
     name: String,
-    email: { type: String, unique: true },
-    phone: String,
+    email: { type: String, unique: true, sparse: true },
+    phone: { type: String, index: true },
+    phoneVerified: { type: Boolean, default: false },
     password: String,
     dob: Date,
     gender: { type: String, enum: ["male", "female", "other"] },

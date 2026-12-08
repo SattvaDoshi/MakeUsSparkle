@@ -5,6 +5,7 @@ import User from "../models/user.model.js";
 import emailService from "./email.service.js";
 import couponService from "./coupon.service.js";
 import affiliateService from "./affiliate.service.js";
+import msg91Service from "./msg91.service.js";
 import { getJwtSecret } from "../config/jwt.js";
 
 /** Accept only real strings; anything else (objects, arrays, numbers) becomes undefined. */
@@ -273,6 +274,169 @@ class AuthService {
 			console.error("Email verification error:", error);
 			throw error;
 		}
+	}
+
+	async _generateUniqueReferralCode() {
+		for (let i = 0; i < 5; i++) {
+			const candidate = crypto.randomBytes(4).toString("hex").toUpperCase();
+			const conflict = await User.findOne({ referralCode: candidate });
+			if (!conflict) return candidate;
+		}
+		return crypto.randomBytes(8).toString("hex").toUpperCase();
+	}
+
+	async sendOtp(phone) {
+		return msg91Service.sendOtp(phone);
+	}
+
+	async resendOtp(phone, retryType = "text") {
+		return msg91Service.resendOtp(phone, retryType);
+	}
+
+	async verifyOtp(phone, otp) {
+		const { phone: tenDigits } = await msg91Service.verifyOtp(phone, otp);
+		const user = await User.findOne({
+			phone: { $in: [tenDigits, `91${tenDigits}`, `+91${tenDigits}`] },
+		});
+
+		if (user) {
+			if (!user.phoneVerified || user.phone !== tenDigits) {
+				user.phone = tenDigits;
+				user.phoneVerified = true;
+				await user.save();
+			}
+			const token = this.signToken(user);
+			return {
+				success: true,
+				isNewUser: false,
+				token,
+				user: {
+					_id: user._id,
+					name: user.name,
+					email: user.email,
+					phone: user.phone,
+					role: user.role,
+				},
+			};
+		}
+
+		const onboardingToken = jwt.sign(
+			{ phone: tenDigits, purpose: "otp_onboarding" },
+			getJwtSecret(),
+			{ expiresIn: "15m" }
+		);
+		return {
+			success: true,
+			isNewUser: true,
+			onboardingToken,
+			phone: tenDigits,
+		};
+	}
+
+	async completeOtpSignup({ onboardingToken, name, email, refCode }) {
+		if (!onboardingToken) {
+			throw new Error("OTP session expired. Please verify your mobile number again.");
+		}
+		let decoded;
+		try {
+			decoded = jwt.verify(onboardingToken, getJwtSecret());
+		} catch {
+			throw new Error("OTP session expired. Please verify your mobile number again.");
+		}
+		if (decoded?.purpose !== "otp_onboarding" || !decoded?.phone) {
+			throw new Error("Invalid OTP session. Please try again.");
+		}
+
+		const cleanName = str(name);
+		const cleanEmail = str(email)?.toLowerCase();
+		if (!cleanName) throw new Error("Please enter your name.");
+		if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+			throw new Error("Please enter a valid email address.");
+		}
+
+		const existingPhone = await User.findOne({
+			phone: { $in: [decoded.phone, `91${decoded.phone}`, `+91${decoded.phone}`] },
+		});
+		if (existingPhone) {
+			const token = this.signToken(existingPhone);
+			return {
+				success: true,
+				token,
+				user: {
+					_id: existingPhone._id,
+					name: existingPhone.name,
+					email: existingPhone.email,
+					phone: existingPhone.phone,
+					role: existingPhone.role,
+				},
+			};
+		}
+
+		const existingEmail = await User.findOne({ email: cleanEmail });
+		if (existingEmail) {
+			throw new Error("An account with this email already exists. Please sign in with email & password.");
+		}
+
+		const referralCode = await this._generateUniqueReferralCode();
+		const user = await User.create({
+			name: cleanName,
+			email: cleanEmail,
+			phone: decoded.phone,
+			phoneVerified: true,
+			referralCode,
+		});
+
+		if (refCode) {
+			await affiliateService.recordReferral(user._id, refCode);
+		}
+
+		let welcomeCoupon = null;
+		try {
+			welcomeCoupon = (await couponService.createWelcomeCoupon(user)).coupon;
+		} catch (couponError) {
+			console.warn("Welcome coupon could not be created:", couponError.message);
+		}
+
+		const token = this.signToken(user);
+		const frontendUrl =
+			process.env.NODE_ENV === "production" && (!process.env.FRONTEND_URL || process.env.FRONTEND_URL.includes("localhost"))
+				? "https://makeyousparkle.in"
+				: process.env.FRONTEND_URL || "https://makeyousparkle.in";
+		const verificationLink = `${frontendUrl}/verify-email?token=${token}`;
+		let welcomeEmailSent = true;
+		try {
+			await emailService.sendWelcomeEmail(
+				user.email,
+				user.name || "User",
+				verificationLink,
+				welcomeCoupon?.code,
+				welcomeCoupon?.discountValue
+			);
+		} catch (emailError) {
+			welcomeEmailSent = false;
+			console.warn("Welcome email could not be sent:", emailError.message);
+		}
+
+		return {
+			success: true,
+			user: {
+				_id: user._id,
+				name: user.name,
+				email: user.email,
+				phone: user.phone,
+				role: user.role,
+			},
+			token,
+			welcomeEmailSent,
+			welcomeCoupon: welcomeCoupon
+				? {
+						code: welcomeCoupon.code,
+						discountType: welcomeCoupon.discountType,
+						discountValue: welcomeCoupon.discountValue,
+						expiryDate: welcomeCoupon.expiryDate,
+					}
+				: null,
+		};
 	}
 }
 

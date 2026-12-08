@@ -88,6 +88,7 @@ import { useEffect, useState } from "react";
 import { apiRequest } from "@/lib/api";
 import { BandSkeleton } from "./Skeletons";
 import { safeHref } from "@/lib/safeUrl";
+import { promoAttrs } from "@/lib/gtm";
 
 type MainBannerResponse = {
   success: boolean;
@@ -152,7 +153,7 @@ export default function Home() {
         }
       `}</style>
 
-      <a href={safeHref(mainBanner.link) || "#"} className="hero-wrap">
+      <a href={safeHref(mainBanner.link) || "#"} className="hero-wrap" {...promoAttrs({ id: mainBanner._id, name: "Main Banner", creative: "homepage_main_banner", position: "homepage_main" })}>
         <Image
           src={mainBanner.image}
           alt="Main Banner"

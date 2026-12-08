@@ -1,4 +1,5 @@
 'use client';
+import { promoAttrs } from "@/lib/gtm";
 import { BannerSkeleton } from './Skeletons';
 import { safeHref } from '@/lib/safeUrl';
 
@@ -519,6 +520,7 @@ const [marqueeItems, setMarqueeItems] = useState<string[]>([
                   className={`bs-card${visible ? ' visible' : ''}`}
                   style={{ transitionDelay: `${idx * 0.1}s` }}
                   aria-label={`${b.tag} — ${b.cta}`}
+                  {...promoAttrs({ id: b.id, name: b.headline || b.tag, creative: "homepage_promo_banner", position: `homepage_banner_${idx + 1}` })}
                 >
                   {b.imgDesktop ? (
                     // eslint-disable-next-line @next/next/no-img-element

@@ -348,11 +348,11 @@ class ProductService {
 					);
 
 					const tag =
-						matchedOfferProd?.title ||
-						matchedOfferSubCat?.title ||
-						matchedOfferCat?.title ||
-						matchedKeywordOffer?.title ||
-						sitewideOffer?.title;
+						matchedOfferProd?.badgeText?.trim() ||
+						matchedOfferSubCat?.badgeText?.trim() ||
+						matchedOfferCat?.badgeText?.trim() ||
+						matchedKeywordOffer?.badgeText?.trim() ||
+						sitewideOffer?.badgeText?.trim();
 
 					if (tag) {
 						prod.offerTag = tag;
@@ -396,7 +396,7 @@ class ProductService {
 									bestDiscountAmount = discAmount;
 									bestDiscountPercentage = discPct;
 									bestDiscountTag = `${discPct}% off`;
-									discountOfferTitle = offer.title || `${discPct}% off`;
+									discountOfferTitle = offer.badgeText?.trim() || "";
 								}
 							}
 						}
@@ -407,7 +407,7 @@ class ProductService {
 							prod.discountedPrice = calcDiscountedPrice;
 							prod.price = calcDiscountedPrice;
 							prod.discountTag = prod.discountTag || bestDiscountTag;
-							if (!prod.offerTag) {
+							if (!prod.offerTag && discountOfferTitle) {
 								prod.offerTag = discountOfferTitle;
 							}
 						}

@@ -160,6 +160,7 @@ type AdminCoupon = {
 type AdminOffer = {
 	_id: string;
 	title: string;
+	badgeText?: string;
 	description?: string;
 	offerType: "bogo" | "percentage" | "fixed" | "buy_x_for_y" | "free_shipping";
 	discountValue: number;
@@ -346,6 +347,7 @@ type CouponFormState = {
 type OfferFormState = {
 	id: string;
 	title: string;
+	badgeText: string;
 	description: string;
 	offerType: "bogo" | "percentage" | "fixed" | "buy_x_for_y" | "free_shipping";
 	discountValue: string;
@@ -434,6 +436,7 @@ const defaultCouponForm: CouponFormState = {
 const defaultOfferForm: OfferFormState = {
 	id: "",
 	title: "",
+	badgeText: "",
 	description: "",
 	offerType: "percentage",
 	discountValue: "0",
@@ -1028,6 +1031,7 @@ export default function AdminDashboardPage() {
 		event.preventDefault();
 		const formData = new FormData();
 		formData.append("title", offerForm.title);
+		formData.append("badgeText", offerForm.badgeText);
 		formData.append("description", offerForm.description);
 		formData.append("offerType", offerForm.offerType);
 		formData.append("discountValue", offerForm.discountValue);
@@ -1499,6 +1503,7 @@ export default function AdminDashboardPage() {
 				setOfferForm({
 					id: entry._id,
 					title: entry.title,
+					badgeText: entry.badgeText || "",
 					description: entry.description || "",
 					offerType: entry.offerType,
 					discountValue: String(entry.discountValue),
@@ -1879,8 +1884,13 @@ export default function AdminDashboardPage() {
 						</div>
 						<form className="admin-form-grid" onSubmit={handleOfferSubmit}>
 							<div className="admin-form-group">
-								<label>Offer Title</label>
-								<input placeholder="E.g. Summer Sale" value={offerForm.title ?? ""} onChange={(event) => setOfferForm((prev) => ({ ...prev, title: event.target.value }))} required />
+								<label>Offer Title (Internal)</label>
+								<input placeholder="E.g. Launch Offer (only for Admin)" value={offerForm.title ?? ""} onChange={(event) => setOfferForm((prev) => ({ ...prev, title: event.target.value }))} required />
+							</div>
+
+							<div className="admin-form-group">
+								<label>Product Badge Text (Optional)</label>
+								<input placeholder="Leave empty to show only % off (e.g. 20% off)" value={offerForm.badgeText ?? ""} onChange={(event) => setOfferForm((prev) => ({ ...prev, badgeText: event.target.value }))} />
 							</div>
 							
 							<div className="admin-form-group">

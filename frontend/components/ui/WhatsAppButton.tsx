@@ -1,7 +1,7 @@
 import styles from "./WhatsAppButton.module.css";
 
 // Digits only, with country code. Override with NEXT_PUBLIC_WHATSAPP_NUMBER if it ever changes.
-const RAW = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "918356939586";
+const RAW = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "919892056996";
 const DIGITS = RAW.replace(/\D/g, "");
 const PRETTY = `+${DIGITS.slice(0, 2)} ${DIGITS.slice(2)}`;
 const MESSAGE = "Hi MakeUsSparkle! I need some help.";

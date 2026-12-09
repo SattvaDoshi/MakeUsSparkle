@@ -42,7 +42,7 @@ export default function ContactPage() {
                 Fastest support for order tracking, customization requests, and questions.
               </p>
               <a
-                href="https://wa.me/918356939586"
+                href="https://wa.me/919892056996"
                 target="_blank"
                 rel="noopener noreferrer"
                 style={{
@@ -60,7 +60,7 @@ export default function ContactPage() {
                   width: 'fit-content',
                 }}
               >
-                Chat on WhatsApp (+91 8356939586)
+                Chat on WhatsApp (+91 9892056996)
               </a>
             </div>
 

@@ -1603,6 +1603,14 @@ export default function CheckoutPage() {
                     <span className="ck-row-value">₹{activeGift.price}</span>
                   </div>
                 )}
+                {state.giftMessage?.trim() && (
+                  <div className="ck-row">
+                    <div className="ck-row-label"><Em c="💌" /> Message</div>
+                    <span className="ck-row-value" style={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      &ldquo;{state.giftMessage.trim()}&rdquo;
+                    </span>
+                  </div>
+                )}
                 {(selectedMethod === 'COD' || selectedMethod === 'PARTIAL_COD') && (
                   <div className="ck-row">
                     <div className="ck-row-label">{selectedMethod === 'COD' ? 'COD Convenience Fee' : 'Partial COD Fee'}</div>

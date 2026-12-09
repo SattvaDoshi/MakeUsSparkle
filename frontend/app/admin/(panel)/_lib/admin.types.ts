@@ -221,6 +221,7 @@ export type AdminCoupon = {
 export type AdminOffer = {
 	_id: string;
 	title: string;
+	badgeText?: string;
 	description?: string;
 	offerType: "bogo" | "percentage" | "fixed" | "buy_x_for_y" | "free_shipping";
 	discountValue: number;
@@ -385,6 +386,7 @@ export type CharmFormState = {
 export type OfferFormState = {
 	id: string;
 	title: string;
+	badgeText?: string;
 	description: string;
 	offerType: "bogo" | "percentage" | "fixed" | "buy_x_for_y" | "free_shipping";
 	discountValue: string;
@@ -479,6 +481,7 @@ export const defaultCharmForm: CharmFormState = {
 export const defaultOfferForm: OfferFormState = {
 	id: "",
 	title: "",
+	badgeText: "",
 	description: "",
 	offerType: "percentage",
 	discountValue: "0",

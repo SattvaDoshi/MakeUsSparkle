@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import styles from './Footer.module.css';
 
-const WHATSAPP = '918356939586';
+const WHATSAPP = '919892056996';
 const EMAIL = 'makeyousparkle5@gmail.com';
 
 const footerLinks = {

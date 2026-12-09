@@ -25,7 +25,7 @@ type AuthResponse = {
   } | null;
 };
 
-type Step = 'phone' | 'otp' | 'profile' | 'success' | 'emailLogin';
+type Step = 'phone' | 'otp' | 'profile' | 'success';
 
 const RESEND_SECONDS = 30;
 
@@ -62,7 +62,6 @@ export default function LoginPopup({ autoOpen = true }: { autoOpen?: boolean }) 
   const [onboardingToken, setOnboardingToken] = useState('');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
   const [welcomeCode, setWelcomeCode] = useState('');
   const [copiedCode, setCopiedCode] = useState(false);
 
@@ -259,26 +258,6 @@ export default function LoginPopup({ autoOpen = true }: { autoOpen?: boolean }) 
     }
   };
 
-  const handleEmailLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (authLoading) return;
-    setAuthLoading(true);
-    setFeedback(null);
-    try {
-      const result = await apiRequest<AuthResponse>('/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ email: email.trim(), password }),
-      });
-      if (result.token) await signIn(result.token, result.user ?? null);
-      trackLogin(result.user ?? { email: email.trim() });
-      finishAuthAndClose();
-    } catch (err) {
-      setFeedback({ text: err instanceof Error ? err.message : 'Invalid email or password.', isError: true });
-    } finally {
-      setAuthLoading(false);
-    }
-  };
-
   const handleCopyCoupon = async () => {
     if (!welcomeCode) return;
     try {
@@ -309,10 +288,6 @@ export default function LoginPopup({ autoOpen = true }: { autoOpen?: boolean }) 
       title: 'Welcome to Make You Sparkle!',
       sub: 'Your account is ready. Use this code on your first order:',
     },
-    emailLogin: {
-      title: 'Sign In with Email',
-      sub: 'Use your registered email and password.',
-    },
   };
 
   return (
@@ -322,9 +297,9 @@ export default function LoginPopup({ autoOpen = true }: { autoOpen?: boolean }) 
           position: fixed;
           inset: 0;
           z-index: 9999;
-          background: rgba(40, 70, 30, 0.55);
-          backdrop-filter: blur(5px);
-          -webkit-backdrop-filter: blur(5px);
+          background: rgba(15, 26, 15, 0.58);
+          backdrop-filter: blur(6px);
+          -webkit-backdrop-filter: blur(6px);
           display: flex;
           align-items: flex-end;
           justify-content: center;
@@ -333,102 +308,140 @@ export default function LoginPopup({ autoOpen = true }: { autoOpen?: boolean }) 
         @keyframes muFadeIn { from { opacity: 0 } to { opacity: 1 } }
 
         .mu-sheet {
-          background: #c8dfc0;
+          background: linear-gradient(180deg, #faf8f3 0%, #ffffff 42%);
           width: 100%;
-          max-width: 460px;
-          border-radius: 24px 24px 0 0;
-          padding: 2rem 1.75rem 2.35rem;
+          max-width: 440px;
+          border-radius: 26px 26px 0 0;
+          padding: 1.5rem 1.5rem 2.1rem;
           position: relative;
           animation: muSlideUp 0.35s cubic-bezier(0.32, 0.72, 0, 1);
           max-height: 92dvh;
           overflow-y: auto;
           scrollbar-width: none;
+          box-shadow: 0 -12px 44px rgba(15, 26, 15, 0.18);
+          font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
         }
         .mu-sheet::-webkit-scrollbar { display: none; }
         @keyframes muSlideUp {
-          from { transform: translateY(60px); opacity: 0; }
-          to   { transform: translateY(0);    opacity: 1; }
+          from { transform: translateY(36px); }
+          to   { transform: translateY(0); }
         }
 
         .mu-handle {
-          width: 36px;
+          width: 38px;
           height: 4px;
-          background: rgba(90, 110, 80, 0.25);
-          border-radius: 2px;
-          margin: 0 auto 1.4rem;
+          background: rgba(45, 90, 39, 0.18);
+          border-radius: 99px;
+          margin: 0 auto 1.15rem;
         }
 
         .mu-close {
           position: absolute;
-          top: 1.1rem;
-          right: 1.1rem;
-          background: rgba(255, 255, 255, 0.5);
-          border: 1px solid rgba(90, 110, 80, 0.2);
-          color: #4a6040;
-          width: 30px;
-          height: 30px;
+          top: 1rem;
+          right: 1rem;
+          background: #ffffff;
+          border: 1px solid rgba(45, 90, 39, 0.14);
+          color: #2d5a27;
+          width: 32px;
+          height: 32px;
           border-radius: 50%;
           cursor: pointer;
           display: flex;
           align-items: center;
           justify-content: center;
-          font-size: 1rem;
-          transition: background 0.2s;
+          font-size: 0.9rem;
+          box-shadow: 0 2px 8px rgba(15, 26, 15, 0.06);
+          transition: background 0.2s, transform 0.15s;
         }
-        @media(hover:hover){.mu-close:hover{ background: rgba(255, 255, 255, 0.8); }}
+        @media(hover:hover){.mu-close:hover{ background: #f5f0e8; transform: scale(1.05); }}
 
-        .mu-brand { text-align: center; margin-bottom: 1rem; }
+        .mu-brand { text-align: center; margin-bottom: 0.75rem; }
         .mu-brand-name {
-          font-family: Georgia, 'Times New Roman', serif;
-          font-size: 1.35rem;
-          font-weight: 700;
-          color: #2e4a28;
-          letter-spacing: 0.03em;
+          font-family: 'Cormorant Garamond', Georgia, serif;
+          font-size: 1.45rem;
+          font-weight: 600;
+          color: #1a3a1a;
+          letter-spacing: 0.02em;
         }
-        .mu-brand-name span { color: #7a9c6a; font-size: 1rem; }
+        .mu-brand-name span { color: #c9a84c; font-size: 0.95rem; }
+
+        .mu-offer-pill {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          margin: 0 auto 0.75rem;
+          padding: 5px 12px;
+          border-radius: 999px;
+          background: rgba(201, 168, 76, 0.14);
+          border: 1px solid rgba(201, 168, 76, 0.38);
+          color: #8a6918;
+          font-size: 0.67rem;
+          font-weight: 700;
+          letter-spacing: 0.14em;
+          text-transform: uppercase;
+        }
+        .mu-center { text-align: center; }
 
         .mu-title {
-          font-family: Georgia, 'Times New Roman', serif;
-          font-size: clamp(1.15rem, 4.5vw, 1.42rem);
-          font-weight: 700;
-          color: #1e3a18;
+          font-family: 'Cormorant Garamond', Georgia, serif;
+          font-size: clamp(1.5rem, 5vw, 1.8rem);
+          font-weight: 500;
+          color: #1a3a1a;
           text-align: center;
           margin: 0 0 0.35rem;
-          line-height: 1.2;
+          line-height: 1.15;
         }
         .mu-sub {
-          font-size: 0.8rem;
-          color: #4a6040;
+          font-size: 0.82rem;
+          color: rgba(26, 58, 26, 0.66);
           text-align: center;
-          margin: 0 0 1.35rem;
+          margin: 0 auto 1.15rem;
+          max-width: 310px;
           line-height: 1.5;
         }
 
-        .mu-form { display: flex; flex-direction: column; gap: 0.7rem; }
+        .mu-perks {
+          display: flex;
+          justify-content: center;
+          flex-wrap: wrap;
+          gap: 6px;
+          margin-bottom: 1.25rem;
+        }
+        .mu-perk {
+          font-size: 0.7rem;
+          font-weight: 500;
+          color: #2d5a27;
+          background: rgba(45, 90, 39, 0.07);
+          border: 1px solid rgba(45, 90, 39, 0.12);
+          border-radius: 999px;
+          padding: 4px 10px;
+        }
+
+        .mu-form { display: flex; flex-direction: column; gap: 0.75rem; }
 
         .mu-input {
           width: 100%;
-          background: rgba(255, 255, 255, 0.65);
-          border: 1px solid rgba(90, 120, 70, 0.24);
-          border-radius: 12px;
-          color: #2e4a28;
-          font-size: 0.9rem;
-          padding: 0.78rem 1rem;
+          background: #ffffff;
+          border: 1.5px solid rgba(45, 90, 39, 0.18);
+          border-radius: 14px;
+          color: #1a3a1a;
+          font-size: 0.92rem;
+          padding: 0.85rem 1rem;
           outline: none;
-          transition: border-color 0.2s, background 0.2s;
-          font-family: Georgia, serif;
+          transition: border-color 0.2s, box-shadow 0.2s;
+          font-family: inherit;
           box-sizing: border-box;
           -webkit-appearance: none;
         }
-        .mu-input::placeholder { color: rgba(60, 90, 40, 0.42); }
+        .mu-input::placeholder { color: rgba(26, 58, 26, 0.38); }
         .mu-input:focus {
-          border-color: rgba(62, 107, 48, 0.7);
-          background: rgba(255, 255, 255, 0.88);
+          border-color: #2d5a27;
+          box-shadow: 0 0 0 3px rgba(45, 90, 39, 0.1);
         }
 
         .mu-otp-input {
           text-align: center;
-          font-size: 1.5rem;
+          font-size: 1.55rem;
           font-weight: 700;
           letter-spacing: 0.55em;
           padding-left: 1.45rem;
@@ -438,55 +451,56 @@ export default function LoginPopup({ autoOpen = true }: { autoOpen?: boolean }) 
         .mu-phone-row {
           display: flex;
           align-items: center;
-          background: rgba(255, 255, 255, 0.65);
-          border: 1px solid rgba(90, 120, 70, 0.24);
-          border-radius: 12px;
+          background: #ffffff;
+          border: 1.5px solid rgba(45, 90, 39, 0.18);
+          border-radius: 14px;
           overflow: hidden;
-          transition: border-color 0.2s, background 0.2s;
+          transition: border-color 0.2s, box-shadow 0.2s;
         }
         .mu-phone-row:focus-within {
-          border-color: rgba(62, 107, 48, 0.7);
-          background: rgba(255, 255, 255, 0.88);
+          border-color: #2d5a27;
+          box-shadow: 0 0 0 3px rgba(45, 90, 39, 0.1);
         }
         .mu-phone-flag {
-          padding: 0 0.75rem 0 0.95rem;
+          padding: 0 0.8rem 0 0.95rem;
           font-size: 0.86rem;
           font-weight: 600;
-          color: #3b5230;
+          color: #1a3a1a;
           white-space: nowrap;
-          border-right: 1px solid rgba(90, 120, 70, 0.18);
+          border-right: 1px solid rgba(45, 90, 39, 0.14);
           align-self: stretch;
           display: flex;
           align-items: center;
-          background: rgba(240, 248, 232, 0.5);
+          background: #f7f4ec;
         }
         .mu-phone-input {
           flex: 1;
           background: transparent;
           border: none;
-          color: #2e4a28;
-          font-size: 0.95rem;
+          color: #1a3a1a;
+          font-size: 0.96rem;
+          font-weight: 500;
           letter-spacing: 0.04em;
-          padding: 0.78rem 0.95rem;
+          padding: 0.85rem 0.95rem;
           outline: none;
-          font-family: Georgia, serif;
+          font-family: inherit;
         }
-        .mu-phone-input::placeholder { color: rgba(60, 90, 40, 0.42); letter-spacing: normal; }
+        .mu-phone-input::placeholder { color: rgba(26, 58, 26, 0.36); letter-spacing: normal; font-weight: 400; }
 
         .mu-otp-meta {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          font-size: 0.76rem;
-          color: #4a6040;
-          margin-top: 0.1rem;
+          font-size: 0.78rem;
+          color: rgba(26, 58, 26, 0.68);
+          margin-top: 0.05rem;
         }
         .mu-link-btn {
           background: none;
           border: none;
           padding: 0;
-          color: #2e5922;
-          font-size: 0.76rem;
+          color: #2d5a27;
+          font-size: 0.78rem;
           font-weight: 600;
           text-decoration: underline;
           cursor: pointer;
@@ -494,62 +508,50 @@ export default function LoginPopup({ autoOpen = true }: { autoOpen?: boolean }) 
         }
         .mu-link-btn:disabled { opacity: 0.45; cursor: not-allowed; text-decoration: none; }
 
-        .mu-alt-row {
-          text-align: center;
-          margin-top: 0.85rem;
-        }
-
-        .mu-forgot {
-          font-size: 0.74rem;
-          color: #3e6b30;
-          text-decoration: none;
-          text-align: right;
-          display: block;
-          opacity: 0.9;
-        }
-
         .mu-submit {
           width: 100%;
-          background: #3e6b30;
-          color: #f5eedb;
+          background: #2d5a27;
+          color: #ffffff;
           border: none;
-          border-radius: 14px;
-          font-size: 0.9rem;
+          border-radius: 999px;
+          font-size: 0.82rem;
           font-weight: 700;
-          letter-spacing: 0.04em;
-          padding: 0.88rem;
+          letter-spacing: 0.16em;
+          text-transform: uppercase;
+          padding: 0.95rem;
           cursor: pointer;
-          margin-top: 0.35rem;
-          transition: opacity 0.2s, transform 0.15s;
-          font-family: Georgia, serif;
+          margin-top: 0.2rem;
+          box-shadow: 0 8px 22px rgba(45, 90, 39, 0.24);
+          transition: background 0.2s, transform 0.15s;
+          font-family: inherit;
         }
-        @media(hover:hover){.mu-submit:hover:not(:disabled){ opacity: 0.9; transform: translateY(-1px); }}
-        .mu-submit:disabled { opacity: 0.5; cursor: not-allowed; }
+        @media(hover:hover){.mu-submit:hover:not(:disabled){ background: #23471e; transform: translateY(-1px); }}
+        .mu-submit:disabled { opacity: 0.5; cursor: not-allowed; box-shadow: none; }
 
         .mu-coupon-box {
           display: flex;
           align-items: center;
           justify-content: space-between;
           gap: 0.75rem;
-          background: rgba(255, 255, 255, 0.78);
-          border: 1.5px dashed #3e6b30;
+          background: #faf8f3;
+          border: 1.5px dashed #c9a84c;
           border-radius: 14px;
-          padding: 0.85rem 1rem;
+          padding: 0.9rem 1rem;
           margin-bottom: 0.9rem;
         }
         .mu-coupon-code {
           font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-          font-size: 1.05rem;
+          font-size: 1.08rem;
           font-weight: 700;
-          color: #1e3a18;
+          color: #1a3a1a;
           letter-spacing: 0.08em;
         }
         .mu-copy-btn {
-          background: #3e6b30;
-          color: #f5eedb;
+          background: #2d5a27;
+          color: #ffffff;
           border: none;
           border-radius: 999px;
-          padding: 0.42rem 0.9rem;
+          padding: 0.45rem 0.95rem;
           font-size: 0.75rem;
           font-weight: 600;
           cursor: pointer;
@@ -563,20 +565,20 @@ export default function LoginPopup({ autoOpen = true }: { autoOpen?: boolean }) 
           font-weight: 600;
         }
         .mu-feedback.error { color: #b42318; }
-        .mu-feedback.success { color: #2e5922; }
+        .mu-feedback.success { color: #2d5a27; }
 
         .mu-terms {
           font-size: 0.68rem;
-          color: #4a6040;
+          color: rgba(26, 58, 26, 0.55);
           text-align: center;
-          margin-top: 0.95rem;
+          margin-top: 1rem;
           line-height: 1.5;
         }
-        .mu-terms a { color: #3e6b30; text-decoration: underline; }
+        .mu-terms a { color: #2d5a27; text-decoration: underline; }
 
         @media (min-width: 640px) {
-          .mu-backdrop { align-items: center; }
-          .mu-sheet { border-radius: 24px; max-height: 90dvh; }
+          .mu-backdrop { align-items: center; padding: 1rem; }
+          .mu-sheet { border-radius: 24px; max-height: 90dvh; padding: 1.9rem 2rem 2rem; }
           .mu-handle { display: none; }
         }
       `}</style>
@@ -596,11 +598,22 @@ export default function LoginPopup({ autoOpen = true }: { autoOpen?: boolean }) 
             <div className="mu-brand-name">Make You Sparkle <span>✦</span></div>
           </div>
 
+          {step === 'phone' && (
+            <div className="mu-center">
+              <span className="mu-offer-pill">✦ 5% Off First Order</span>
+            </div>
+          )}
+
           <h2 className="mu-title">{headingByStep[step].title}</h2>
           <p className="mu-sub">{headingByStep[step].sub}</p>
 
           {step === 'phone' && (
             <>
+              <div className="mu-perks">
+                <span className="mu-perk">Instant OTP Login</span>
+                <span className="mu-perk">Order Tracking</span>
+                <span className="mu-perk">Early Drops</span>
+              </div>
               <form className="mu-form" onSubmit={handleSendOtp}>
                 <div className="mu-phone-row">
                   <span className="mu-phone-flag">🇮🇳 +91</span>
@@ -610,7 +623,7 @@ export default function LoginPopup({ autoOpen = true }: { autoOpen?: boolean }) 
                     type="tel"
                     inputMode="numeric"
                     autoComplete="tel-national"
-                    placeholder="Enter 10-digit mobile number"
+                    placeholder="98765 43210"
                     value={phone}
                     onChange={e => {
                       setPhone(normalizePhoneInput(e.target.value));
@@ -621,18 +634,9 @@ export default function LoginPopup({ autoOpen = true }: { autoOpen?: boolean }) 
                   />
                 </div>
                 <button type="submit" className="mu-submit" disabled={authLoading}>
-                  {authLoading ? 'Sending OTP…' : '✦ Send OTP'}
+                  {authLoading ? 'Sending OTP…' : 'Send OTP'}
                 </button>
               </form>
-              <div className="mu-alt-row">
-                <button
-                  type="button"
-                  className="mu-link-btn"
-                  onClick={() => { setStep('emailLogin'); setFeedback(null); }}
-                >
-                  Sign in with Email &amp; Password
-                </button>
-              </div>
             </>
           )}
 
@@ -712,44 +716,6 @@ export default function LoginPopup({ autoOpen = true }: { autoOpen?: boolean }) 
                 Start Shopping
               </button>
             </div>
-          )}
-
-          {step === 'emailLogin' && (
-            <>
-              <form className="mu-form" onSubmit={handleEmailLogin}>
-                <input
-                  className="mu-input"
-                  type="email"
-                  autoComplete="email"
-                  placeholder="Email Address"
-                  value={email}
-                  onChange={e => setEmail(e.target.value)}
-                  required
-                />
-                <input
-                  className="mu-input"
-                  type="password"
-                  autoComplete="current-password"
-                  placeholder="Password"
-                  value={password}
-                  onChange={e => setPassword(e.target.value)}
-                  required
-                />
-                <a href="/forgot-password" className="mu-forgot">Forgot password?</a>
-                <button type="submit" className="mu-submit" disabled={authLoading}>
-                  {authLoading ? 'Signing in…' : 'Sign In'}
-                </button>
-              </form>
-              <div className="mu-alt-row">
-                <button
-                  type="button"
-                  className="mu-link-btn"
-                  onClick={() => { setStep('phone'); setFeedback(null); }}
-                >
-                  ← Back to Mobile OTP
-                </button>
-              </div>
-            </>
           )}
 
           {feedback && (

@@ -107,13 +107,21 @@ function PaymentStatusContent() {
   return (
     <>
       <style>{`
-        .ps-root { min-height: 100vh; background: #ffffff; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px 24px; font-family: 'DM Sans', sans-serif; text-align: center; }
-        .ps-card { background: white; border-radius: 20px; padding: 48px 36px; max-width: 440px; width: 100%; box-shadow: 0 8px 40px rgba(0,0,0,.08); }
+        .ps-root { min-height: 100dvh; background: linear-gradient(180deg, #f7f4ec 0%, #ffffff 55%); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 28px 18px 40px; font-family: 'DM Sans', sans-serif; text-align: center; }
+        .ps-card { background: white; border: 1px solid rgba(45,90,39,.12); border-radius: 24px; padding: 34px 24px 28px; max-width: 440px; width: 100%; box-shadow: 0 18px 50px rgba(26,58,26,.08); }
+        .ps-badge { position: relative; width: 76px; height: 76px; margin: 0 auto 18px; border-radius: 50%; background: rgba(45,90,39,.1); display: flex; align-items: center; justify-content: center; }
+        .ps-badge-inner { width: 54px; height: 54px; border-radius: 50%; background: #2d5a27; color: #fff; display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 20px rgba(45,90,39,.28); }
+        .ps-sparkle { position: absolute; color: #c9a84c; font-size: 14px; line-height: 1; }
+        .ps-sparkle.tl { top: -2px; left: 2px; }
+        .ps-sparkle.br { bottom: 2px; right: 0; }
+        .ps-eyebrow { font-size: 10px; font-weight: 700; letter-spacing: .22em; text-transform: uppercase; color: #c9a84c; margin-bottom: 6px; }
         .ps-icon { font-size: 64px; margin-bottom: 20px; }
-        .ps-title { font-family: 'Cormorant Garamond', serif; font-size: 32px; font-weight: 300; color: #1a3a1a; margin-bottom: 10px; }
-        .ps-sub { font-size: 14px; color: rgba(26,58,26,.6); line-height: 1.7; margin-bottom: 28px; }
-        .ps-btn { display: inline-block; padding: 14px 40px; background: #2d5a27; color: white; border: none; border-radius: 50px; font-family: 'DM Sans', sans-serif; font-size: 11px; font-weight: 700; letter-spacing: .22em; text-transform: uppercase; cursor: pointer; text-decoration: none; transition: background .2s; }
-        @media(hover:hover){.ps-btn:hover{ background: #3a7a32; }}
+        .ps-title { font-family: 'Cormorant Garamond', serif; font-size: 32px; font-weight: 500; color: #1a3a1a; margin-bottom: 10px; line-height: 1.15; }
+        .ps-sub { font-size: 13.5px; color: rgba(26,58,26,.68); line-height: 1.65; margin-bottom: 24px; }
+        .ps-actions { display: flex; flex-direction: column; gap: 10px; }
+        .ps-btn { display: inline-flex; align-items: center; justify-content: center; width: 100%; padding: 14px 24px; background: #2d5a27; color: white; border: none; border-radius: 50px; font-family: 'DM Sans', sans-serif; font-size: 11px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; cursor: pointer; text-decoration: none; transition: background .2s; }
+        @media(hover:hover){.ps-btn:hover{ background: #23471e; }}
+        .ps-btn-sec { display: inline-flex; align-items: center; justify-content: center; width: 100%; padding: 13px 24px; background: transparent; color: #2d5a27; border: 1.5px solid rgba(45,90,39,.28); border-radius: 50px; font-family: 'DM Sans', sans-serif; font-size: 11px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; cursor: pointer; text-decoration: none; }
         .ps-btn-outline { display: inline-block; padding: 12px 32px; background: transparent; color: #2d5a27; border: 1.5px solid #2d5a27; border-radius: 50px; font-family: 'DM Sans', sans-serif; font-size: 11px; font-weight: 700; letter-spacing: .22em; text-transform: uppercase; cursor: pointer; text-decoration: none; margin-left: 12px; }
         .ps-spinner { width: 48px; height: 48px; border: 4px solid rgba(45,90,39,.15); border-top-color: #2d5a27; border-radius: 50%; animation: spin .8s linear infinite; margin: 0 auto 24px; }
         @keyframes spin { to { transform: rotate(360deg); } }
@@ -132,10 +140,22 @@ function PaymentStatusContent() {
 
           {status === 'success' && (
             <>
-              <div className="ps-icon"><Em c="✅" /></div>
-              <h1 className="ps-title">Order Placed!</h1>
+              <div className="ps-badge" aria-hidden="true">
+                <span className="ps-sparkle tl">✦</span>
+                <span className="ps-sparkle br">✦</span>
+                <div className="ps-badge-inner">
+                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                </div>
+              </div>
+              <p className="ps-eyebrow">Order Confirmed</p>
+              <h1 className="ps-title">Thank You for Sparkling!</h1>
               <p className="ps-sub">Your payment was successful and your order is confirmed. You&apos;ll receive a confirmation email shortly.</p>
-              <Link href="/" className="ps-btn">Continue Shopping</Link>
+              <div className="ps-actions">
+                <Link href="/profile" className="ps-btn">Track My Order</Link>
+                <Link href="/" className="ps-btn-sec">Continue Shopping</Link>
+              </div>
             </>
           )}
 

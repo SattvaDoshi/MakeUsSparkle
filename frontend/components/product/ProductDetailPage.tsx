@@ -1052,7 +1052,7 @@ export default function ProductDetailPage({ slug }: { slug: string }) {
         <div class="pol">
           <div>
             <p class="pol-h">🌍 Where we ship</p>
-            <p>We deliver across <strong>India</strong> through our website. For <strong>international orders</strong>, contact us on WhatsApp <a href="https://wa.me/918356939586">+91 8356939586</a> or <a href="mailto:makeyousparkle5@gmail.com">email</a> for a custom quote.</p>
+            <p>We deliver across <strong>India</strong> through our website. For <strong>international orders</strong>, contact us on WhatsApp <a href="https://wa.me/919892056996">+91 9892056996</a> or <a href="mailto:makeyousparkle5@gmail.com">email</a> for a custom quote.</p>
           </div>
 
           <div>
@@ -1099,7 +1099,7 @@ export default function ProductDetailPage({ slug }: { slug: string }) {
             <p class="pol-h">💵 Cancellations &amp; changes</p>
             <ul>
               <li><span><strong>COD orders</strong> can be cancelled only before our team processes them.</span></li>
-              <li><span><strong>Product, size or colour changes</strong> are possible only before the order ships. Contact us on <a href="https://wa.me/918356939586">WhatsApp</a> or <a href="mailto:makeyousparkle5@gmail.com">email</a>.</span></li>
+              <li><span><strong>Product, size or colour changes</strong> are possible only before the order ships. Contact us on <a href="https://wa.me/919892056996">WhatsApp</a> or <a href="mailto:makeyousparkle5@gmail.com">email</a>.</span></li>
               <li><span><strong>Customised items</strong> are non-returnable unless damaged or incorrect.</span></li>
             </ul>
           </div>

@@ -90,7 +90,7 @@ export default function PrivacyPolicyPage() {
               </p>
               <div style={{ marginTop: '12px', padding: '16px', background: '#f5f8f2', borderRadius: '8px', fontSize: '14px', color: '#1e2a14' }}>
                 <p style={{ margin: '0 0 6px' }}><strong>Email:</strong> makeyousparkle5@gmail.com</p>
-                <p style={{ margin: 0 }}><strong>WhatsApp:</strong> +91 8356939586</p>
+                <p style={{ margin: 0 }}><strong>WhatsApp:</strong> +91 9892056996</p>
               </div>
             </section>
 

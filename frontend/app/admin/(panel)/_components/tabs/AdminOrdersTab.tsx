@@ -1011,6 +1011,13 @@ export default function AdminOrdersTab({ orders, onStatusChange, onDelete, onShi
 																					</div>
 																				)}
 
+																				{/* Bag chain length */}
+																				{item.customData?.chainLength && (
+																					<div style={{ fontSize: 11.5, color: "#1a3a1a", background: "#eef4ea", borderRadius: 6, padding: "4px 8px", marginTop: 4, fontWeight: 600 }}>
+																						🔗 Chain Length: {String(item.customData.chainLength)}
+																					</div>
+																				)}
+
 																				{/* Included Gift Box packaging requirement */}
 																				{(item.giftBox || (item as any).giftBoxDetails) && (
 																					<div

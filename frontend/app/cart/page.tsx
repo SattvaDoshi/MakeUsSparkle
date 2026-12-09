@@ -255,8 +255,11 @@ export default function CartPage() {
 .cp-gift-card-price { font-size:14px; font-weight:600; color:var(--forest); }
 .cp-gift-card-check { position:absolute; top:8px; right:8px; width:20px; height:20px; border-radius:50%; background:var(--forest); color:#fff; font-size:11px; display:flex; align-items:center; justify-content:center; opacity:0; transform:scale(.6); transition:all .2s; }
 .cp-gift-card--selected .cp-gift-card-check { opacity:1; transform:scale(1); }
-.cp-gift-msg-wrap { margin-top:12px; }
-.cp-gift-msg { width:100%; padding:12px 14px; border:1px solid #dcdacf; border-radius:12px; font-family:inherit; font-size:14px; color:var(--ink); background:#fff; outline:none; resize:none; height:76px; }
+.cp-gift-msg-wrap { margin-top:14px; background:linear-gradient(180deg,#faf7ef 0%,#fcfaf4 100%); border:1.5px solid rgba(201,168,76,.35); border-radius:14px; padding:14px; }
+.cp-gift-msg-label { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:11.5px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:var(--ink); margin-bottom:9px; }
+.cp-gift-msg-opt { font-size:9.5px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:var(--forest); background:rgba(42,71,54,.08); padding:3px 8px; border-radius:999px; }
+.cp-gift-msg-count { font-size:11px; font-weight:500; color:var(--mist); text-align:right; margin-top:6px; }
+.cp-gift-msg { width:100%; padding:12px 14px; border:1px solid rgba(201,168,76,.45); border-left:3px solid #c9a84c; border-radius:10px; font-family:inherit; font-size:14px; color:var(--ink); background:#fff; outline:none; resize:none; height:78px; }
 .cp-gift-msg:focus { border-color:var(--forest); box-shadow:0 0 0 3px rgba(42,71,54,.1); }
 
 /* Summary */
@@ -432,6 +435,7 @@ export default function CartPage() {
                     if (item.size) chips.push(<span key="s" className="cp-chip">Size {item.size}</span>);
                     if (item.variantLabel) chips.push(<span key="v" className="cp-chip">{item.variantLabel}</span>);
                     if (item.chain) chips.push(<span key="ch" className="cp-chip">Chain: {item.chainLabel || item.chain}</span>);
+                    if (item.customData?.chainLength) chips.push(<span key="cl" className="cp-chip">Chain Length: {String(item.customData.chainLength)}</span>);
                     if (charmCount > 0) chips.push(<span key="cm" className="cp-chip cp-chip--set">{charmCount} {charmCount === 1 ? 'charm' : 'charms'}</span>);
                     else if (namedPieces.length > 1) chips.push(<span key="pc" className="cp-chip cp-chip--set">Set of {namedPieces.length}</span>);
 
@@ -835,17 +839,20 @@ function GiftBoxSelector({
         })}
       </div>
 
-      {selectedGiftId && (
-        <div className="cp-gift-msg-wrap">
-          <textarea
-            className="cp-gift-msg"
-            placeholder="Write a gift message card (optional)…"
-            value={giftMessage}
-            onChange={(e) => onMessageChange(e.target.value)}
-            maxLength={160}
-          />
+      <div className="cp-gift-msg-wrap">
+        <div className="cp-gift-msg-label">
+          <span>Add a Gift / Order Message</span>
+          <span className="cp-gift-msg-opt">Optional</span>
         </div>
-      )}
+        <textarea
+          className="cp-gift-msg"
+          placeholder="Write a heartfelt note or order message (works with or without gift wrap)…"
+          value={giftMessage}
+          onChange={(e) => onMessageChange(e.target.value)}
+          maxLength={160}
+        />
+        <div className="cp-gift-msg-count">{giftMessage.length} / 160 characters</div>
+      </div>
     </div>
   );
 }

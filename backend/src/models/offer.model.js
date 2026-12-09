@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 const offerSchema = new mongoose.Schema(
 	{
 		title: { type: String, required: true, trim: true },
+		badgeText: { type: String, default: "", trim: true },
 		description: { type: String, default: "", trim: true },
 		offerType: {
 			type: String,

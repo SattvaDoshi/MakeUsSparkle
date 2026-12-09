@@ -820,6 +820,7 @@ export default function CharmProductDetailPage({ slug }: { slug: string }) {
   const MAX_CUST_PHOTOS = 5;
   const [giftMessage, setGiftMessage] = useState<{ preset: string; customMessage: string }>({ preset: '', customMessage: '' });
   const [selectedChain, setSelectedChain] = useState('');
+  const [chainLength, setChainLength] = useState('');
   const [chainLightbox, setChainLightbox] = useState<ChainOption | null>(null);
 
   const handleCharmChange = useCallback((data: { count: number; charms: string[] }) => {
@@ -866,6 +867,7 @@ export default function CharmProductDetailPage({ slug }: { slug: string }) {
   const mainImage = product?.mainImage;
   const images = product?.images ?? [];
 
+  const isBagCharm = /bag\s*charm/i.test(product?.name || '') || /bag\s*charm/i.test(category || '');
   const isCustomisable = category ? CUSTOMISABLE_CATEGORIES.some(c => category.toLowerCase().includes(c.toLowerCase())) : false;
   const custPhotosIncomplete = isCustomisable && customData.wantCustom === true && customData.uploads.length < MAX_CUST_PHOTOS;
   // A charm selection round is only "complete" once every slot for the chosen count has a charm.
@@ -964,6 +966,8 @@ export default function CharmProductDetailPage({ slug }: { slug: string }) {
       ? totalCharmOriginalPrice + giftBoxPrice
       : null;
 
+    const cleanChainLength = isBagCharm ? chainLength.trim() : '';
+
     return {
       id: String(product!.sourceId),
       name: product!.name || '',
@@ -984,6 +988,7 @@ export default function CharmProductDetailPage({ slug }: { slug: string }) {
       styleId: product!.styleId,
       customNote: customData.wantCustom ? customData.globalNote : undefined,
       customImages: customData.wantCustom ? customData.uploads : undefined,
+      customData: cleanChainLength ? { chainLength: cleanChainLength } : undefined,
       giftMessage: giftMessage.customMessage || undefined,
       giftBox: giftBoxAdded || undefined,
       giftBoxDetails: giftBoxAdded ? {
@@ -1024,7 +1029,7 @@ export default function CharmProductDetailPage({ slug }: { slug: string }) {
       charms: charmData.charms.filter(Boolean),
       charmCount: selectedCharmCount,
     };
-  }, [product, displayImg, currentColor, activeSize, category, customData, giftMessage, charmData, totalCharmPrice, totalCharmOriginalPrice, basePrice, perCharmPrice, selectedCharmCount, giftBoxAdded, selectedChain, chainOptions, chainPrice, charmsPrice]);
+  }, [product, displayImg, currentColor, activeSize, category, customData, giftMessage, charmData, totalCharmPrice, totalCharmOriginalPrice, basePrice, perCharmPrice, selectedCharmCount, giftBoxAdded, selectedChain, chainOptions, chainPrice, charmsPrice, isBagCharm, chainLength]);
 
   const handleAddToCart = useCallback(() => {
     if (!product) return;
@@ -1140,7 +1145,7 @@ export default function CharmProductDetailPage({ slug }: { slug: string }) {
         <div class="pol">
           <div>
             <p class="pol-h">🌍 Where we ship</p>
-            <p>We deliver across <strong>India</strong> through our website. For <strong>international orders</strong>, contact us on WhatsApp <a href="https://wa.me/918356939586">+91 8356939586</a> or <a href="mailto:makeyousparkle5@gmail.com">email</a> for a custom quote.</p>
+            <p>We deliver across <strong>India</strong> through our website. For <strong>international orders</strong>, contact us on WhatsApp <a href="https://wa.me/919892056996">+91 9892056996</a> or <a href="mailto:makeyousparkle5@gmail.com">email</a> for a custom quote.</p>
           </div>
 
           <div>
@@ -1187,7 +1192,7 @@ export default function CharmProductDetailPage({ slug }: { slug: string }) {
             <p class="pol-h">💵 Cancellations &amp; changes</p>
             <ul>
               <li><span><strong>COD orders</strong> can be cancelled only before our team processes them.</span></li>
-              <li><span><strong>Product, size or colour changes</strong> are possible only before the order ships. Contact us on <a href="https://wa.me/918356939586">WhatsApp</a> or <a href="mailto:makeyousparkle5@gmail.com">email</a>.</span></li>
+              <li><span><strong>Product, size or colour changes</strong> are possible only before the order ships. Contact us on <a href="https://wa.me/919892056996">WhatsApp</a> or <a href="mailto:makeyousparkle5@gmail.com">email</a>.</span></li>
               <li><span><strong>Customised items</strong> are non-returnable unless damaged or incorrect.</span></li>
             </ul>
           </div>
@@ -1715,6 +1720,114 @@ export default function CharmProductDetailPage({ slug }: { slug: string }) {
                   showMissing={chainValidationAttempt > 0}
                   options={chainOptions}
                 />
+                <div className="pdp-divider" />
+              </>
+            )}
+
+            {/* BAG CHAIN LENGTH - only shown on Bag Charm */}
+            {isBagCharm && (
+              <>
+                <div
+                  style={{
+                    background: 'linear-gradient(180deg, #faf7ef 0%, #fcfaf4 100%)',
+                    border: '1.5px solid rgba(201, 168, 76, 0.35)',
+                    borderRadius: '16px',
+                    padding: '16px',
+                    marginBottom: 4,
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 10 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          width: 28,
+                          height: 28,
+                          borderRadius: '50%',
+                          background: 'rgba(61, 80, 22, 0.08)',
+                          color: 'var(--olive-600)',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0,
+                        }}
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+                        </svg>
+                      </span>
+                      <span style={{ fontSize: '11.5px', fontWeight: 700, letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--olive-900)' }}>
+                        Bag Chain Length
+                      </span>
+                    </div>
+                    <span
+                      style={{
+                        fontSize: '9.5px',
+                        fontWeight: 700,
+                        letterSpacing: '.12em',
+                        textTransform: 'uppercase',
+                        color: 'var(--olive-600)',
+                        background: 'rgba(61, 80, 22, 0.08)',
+                        padding: '4px 9px',
+                        borderRadius: '999px',
+                      }}
+                    >
+                      Optional
+                    </span>
+                  </div>
+
+                  <p style={{ fontSize: '12px', color: 'rgba(26, 38, 12, 0.65)', marginBottom: 10, lineHeight: 1.45 }}>
+                    Pick a common length or enter your custom bag chain measurement.
+                  </p>
+
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7, marginBottom: 10 }}>
+                    {['10 inches', '12 inches', '14 inches', '16 inches'].map((preset) => {
+                      const active = chainLength.trim().toLowerCase() === preset;
+                      return (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setChainLength(active ? '' : preset)}
+                          style={{
+                            padding: '6px 12px',
+                            borderRadius: '999px',
+                            fontSize: '11.5px',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            border: active ? '1.5px solid var(--olive-600)' : '1px solid rgba(61, 80, 22, 0.2)',
+                            background: active ? 'var(--olive-600)' : '#ffffff',
+                            color: active ? '#ffffff' : 'var(--olive-800)',
+                            transition: 'all .18s',
+                            fontFamily: 'Jost, sans-serif',
+                          }}
+                        >
+                          {preset}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <input
+                    type="text"
+                    value={chainLength}
+                    onChange={(e) => setChainLength(e.target.value)}
+                    maxLength={60}
+                    placeholder="Or type custom length (e.g. 11.5 in / 30 cm)…"
+                    style={{
+                      width: '100%',
+                      padding: '11px 14px',
+                      borderRadius: '10px',
+                      border: '1px solid rgba(201, 168, 76, 0.45)',
+                      borderLeft: '3px solid #c9a84c',
+                      background: '#ffffff',
+                      fontSize: '13.5px',
+                      color: 'var(--ink)',
+                      fontFamily: 'Jost, sans-serif',
+                      outline: 'none',
+                    }}
+                  />
+                </div>
                 <div className="pdp-divider" />
               </>
             )}

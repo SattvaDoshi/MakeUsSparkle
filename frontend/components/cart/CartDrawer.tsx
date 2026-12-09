@@ -504,6 +504,7 @@ export default function CartDrawer() {
                 if (item.color && item.color !== 'Default') meta.push(item.color);
                 if (item.variantLabel) meta.push(item.variantLabel);
                 if (item.chain) meta.push(`Chain: ${item.chainLabel || item.chain}`);
+                if (item.customData?.chainLength) meta.push(`Chain Length: ${String(item.customData.chainLength)}`);
                 const groupItems = hasGroups ? item.selectionGroups!.flatMap((g) => g.items.map((sel) => ({ g, sel }))) : [];
                 // Only show the "included" list when there is something worth listing: several pieces, or a piece with its own options.
                 const detailCount = hasCharms ? item.selectedCharms!.length : groupItems.length;

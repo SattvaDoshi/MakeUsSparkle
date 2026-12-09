@@ -8,7 +8,7 @@ import { useRouter } from 'next/navigation';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/authContext';
 
-type View = 'main' | 'orders' | 'address' | 'password';
+type View = 'main' | 'orders' | 'address';
 
 interface OrderItem {
   name: string;
@@ -18,6 +18,7 @@ interface OrderItem {
   price?: number;
   color?: string;
   size?: string;
+  customData?: { chainLength?: string; [key: string]: unknown };
   reviewed: boolean;
   rating: number;
   reviewText: string;
@@ -316,28 +317,27 @@ export function LegacyProfileSection() {
                 </span>
                 <span className="pf-chevron">›</span>
               </button>
-
-              <button className="pf-item" onClick={() => setView('password')}>
-                <span className="pf-item-icon">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-                </span>
-                <span className="pf-item-txt">
-                  <span className="pf-item-name">Change Password</span>
-                  <span className="pf-item-sub">Update your account password</span>
-                </span>
-                <span className="pf-chevron">›</span>
-              </button>
             </div>
 
             <div className="pf-section-label" style={{ marginTop: 24 }}>Support</div>
             <div className="pf-list">
-              <a href="mailto:support@makeussparkle.com" className="pf-item">
+              <a href="https://wa.me/919892056996" target="_blank" rel="noopener noreferrer" className="pf-item">
+                <span className="pf-item-icon">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+                </span>
+                <span className="pf-item-txt">
+                  <span className="pf-item-name">WhatsApp Support</span>
+                  <span className="pf-item-sub">+91 98920 56996</span>
+                </span>
+                <span className="pf-chevron">›</span>
+              </a>
+              <a href="mailto:makeyousparkle5@gmail.com" className="pf-item">
                 <span className="pf-item-icon">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
                 </span>
                 <span className="pf-item-txt">
-                  <span className="pf-item-name">Contact Support</span>
-                  <span className="pf-item-sub">support@makeussparkle.com</span>
+                  <span className="pf-item-name">Email Support</span>
+                  <span className="pf-item-sub">makeyousparkle5@gmail.com</span>
                 </span>
                 <span className="pf-chevron">›</span>
               </a>
@@ -489,26 +489,6 @@ export function LegacyProfileSection() {
           </div>
         )}
 
-        {/* ── PASSWORD VIEW ── */}
-        {view === 'password' && (
-          <div className="pf-body">
-            <button className="pf-back" onClick={() => setView('main')}>← Back</button>
-            <div className="pf-section-label">Change Password</div>
-            <div className="pf-form">
-              <label className="pf-label">Current Password
-                <input type="password" className="pf-input" placeholder="••••••••" />
-              </label>
-              <label className="pf-label">New Password
-                <input type="password" className="pf-input" placeholder="••••••••" />
-              </label>
-              <label className="pf-label">Confirm New Password
-                <input type="password" className="pf-input" placeholder="••••••••" />
-              </label>
-              <button className="pf-submit">Update Password</button>
-            </div>
-          </div>
-        )}
-
         {/* ── LOGOUT CONFIRM ── */}
         {showLogoutConfirm && (
           <div className="pf-overlay" onClick={() => setShowLogoutConfirm(false)}>
@@ -571,6 +551,7 @@ type BackendOrder = {
     price?: number;
     color?: string;
     size?: string;
+    customData?: { chainLength?: string; [key: string]: unknown };
     giftBox?: boolean;
     giftBoxDetails?: {
       heading?: string;
@@ -643,6 +624,7 @@ export default function ProfileSection() {
             price: item.price || 0,
             color: item.color,
             size: item.size,
+            customData: item.customData,
             reviewed: Boolean(item.reviewed),
             rating: item.rating || 0,
             reviewText: item.reviewText || '',
@@ -995,16 +977,20 @@ export default function ProfileSection() {
             <div className="pf-section-label" style={{ marginTop: 24 }}>Account</div>
             <div className="pf-list">
               <button className="pf-item" onClick={() => setView('orders')}>
-                <span className="pf-item-icon">⌁</span>
+                <span className="pf-item-icon">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+                </span>
                 <span className="pf-item-txt">
                   <span className="pf-item-name">Order History</span>
-                  <span className="pf-item-sub">{orders.length} past orders{pendingReviews > 0 ? ` · ${pendingReviews} items` : ''}</span>
+                  <span className="pf-item-sub">{orders.length} past order{orders.length === 1 ? '' : 's'}{pendingReviews > 0 ? ` · ${pendingReviews} to review` : ''}</span>
                 </span>
                 <span className="pf-chevron">›</span>
               </button>
 
               <button className="pf-item" onClick={() => setView('address')}>
-                <span className="pf-item-icon">⌂</span>
+                <span className="pf-item-icon">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                </span>
                 <span className="pf-item-txt">
                   <span className="pf-item-name">Saved Addresses</span>
                   <span className="pf-item-sub">{addresses.length > 0 ? `${addresses.length} saved address${addresses.length > 1 ? 'es' : ''}` : 'Manage delivery addresses'}</span>
@@ -1012,11 +998,13 @@ export default function ProfileSection() {
                 <span className="pf-chevron">›</span>
               </button>
 
-              <button className="pf-item" onClick={() => setView('password')}>
-                <span className="pf-item-icon">⌘</span>
+              <button className="pf-item" onClick={() => router.push('/wishlist')}>
+                <span className="pf-item-icon">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+                </span>
                 <span className="pf-item-txt">
-                  <span className="pf-item-name">Change Password</span>
-                  <span className="pf-item-sub">Update your account password</span>
+                  <span className="pf-item-name">My Wishlist</span>
+                  <span className="pf-item-sub">View saved jewellery pieces</span>
                 </span>
                 <span className="pf-chevron">›</span>
               </button>
@@ -1024,11 +1012,24 @@ export default function ProfileSection() {
 
             <div className="pf-section-label" style={{ marginTop: 24 }}>Support</div>
             <div className="pf-list">
-              <a href="mailto:support@makeussparkle.com" className="pf-item">
-                <span className="pf-item-icon">✉</span>
+              <a href="https://wa.me/919892056996" target="_blank" rel="noopener noreferrer" className="pf-item">
+                <span className="pf-item-icon">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+                </span>
                 <span className="pf-item-txt">
-                  <span className="pf-item-name">Contact Support</span>
-                  <span className="pf-item-sub">support@makeussparkle.com</span>
+                  <span className="pf-item-name">WhatsApp Support</span>
+                  <span className="pf-item-sub">+91 98920 56996</span>
+                </span>
+                <span className="pf-chevron">›</span>
+              </a>
+
+              <a href="mailto:makeyousparkle5@gmail.com" className="pf-item">
+                <span className="pf-item-icon">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+                </span>
+                <span className="pf-item-txt">
+                  <span className="pf-item-name">Email Support</span>
+                  <span className="pf-item-sub">makeyousparkle5@gmail.com</span>
                 </span>
                 <span className="pf-chevron">›</span>
               </a>
@@ -1147,6 +1148,7 @@ export default function ProfileSection() {
                               {item.quantity && item.quantity > 1 && <span className="pf-order-item-qty">Qty: {item.quantity}</span>}
                               {item.color && <span className="pf-order-item-variant">{item.color}</span>}
                               {item.size && <span className="pf-order-item-variant">Size: {item.size}</span>}
+                              {item.customData?.chainLength && <span className="pf-order-item-variant">Chain Length: {String(item.customData.chainLength)}</span>}
                               {item.price ? <span className="pf-order-item-price">₹{Number(item.price).toLocaleString('en-IN')}</span> : null}
                             </div>
                             {(item.giftBox || item.giftBoxDetails) && (
@@ -1329,19 +1331,6 @@ export default function ProfileSection() {
                 </div>
               </div>
             )}
-          </div>
-        )}
-
-        {view === 'password' && (
-          <div className="pf-body">
-            <button className="pf-back" onClick={() => setView('main')}>← Back</button>
-            <div className="pf-section-label">Change Password</div>
-            <div className="pf-form">
-              <label className="pf-label">Current Password<input type="password" className="pf-input" placeholder="••••••••" /></label>
-              <label className="pf-label">New Password<input type="password" className="pf-input" placeholder="••••••••" /></label>
-              <label className="pf-label">Confirm New Password<input type="password" className="pf-input" placeholder="••••••••" /></label>
-              <button className="pf-submit">Update Password</button>
-            </div>
           </div>
         )}
 

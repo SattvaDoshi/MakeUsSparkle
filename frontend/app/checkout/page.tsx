@@ -84,6 +84,16 @@ export default function CheckoutPage() {
   const stockIssues = useCartStockIssues(items);
   const stockIssueCount = Object.keys(stockIssues).length;
   const [orderPlaced, setOrderPlaced] = useState(false);
+  const [placedOrder, setPlacedOrder] = useState<{
+    orderId?: string;
+    total: number;
+    paidNow: number;
+    paymentMethod: string;
+    itemCount: number;
+    deliveryType: string;
+    city?: string;
+    email?: string;
+  } | null>(null);
   const [showExpressPopup, setShowExpressPopup] = useState(false);
   const { sheetRef: expressSheetRef, grabProps: expressGrab } = useSheetSwipe(() => setShowExpressPopup(false));
   const [deliveryType, setDeliveryType] = useState<'standard' | 'express'>('standard');
@@ -489,6 +499,16 @@ export default function CheckoutPage() {
               });
               if (verifyRes?.state === 'paid') {
                 trackPurchase({ ...orderSnapshot, orderId: rzpOrder.orderId });
+                setPlacedOrder({
+                  orderId: rzpOrder.orderId,
+                  total: finalTotal,
+                  paidNow: amountToPayNow,
+                  paymentMethod: selectedMethod,
+                  itemCount,
+                  deliveryType,
+                  city: shippingAddress?.city,
+                  email: user?.email,
+                });
                 if (typeof window !== 'undefined') localStorage.removeItem('sparkle_affiliate');
                 clearCart();
                 setOrderPlaced(true);
@@ -529,6 +549,16 @@ export default function CheckoutPage() {
       } else {
         const created = await apiRequest<{ order?: { _id?: string } }>('/orders/create', { method: 'POST', body: JSON.stringify(orderPayload) });
         trackPurchase({ ...orderSnapshot, orderId: created?.order?._id });
+        setPlacedOrder({
+          orderId: created?.order?._id,
+          total: finalTotal,
+          paidNow: 0,
+          paymentMethod: 'COD',
+          itemCount,
+          deliveryType,
+          city: shippingAddress?.city,
+          email: user?.email,
+        });
         if (typeof window !== 'undefined') localStorage.removeItem('sparkle_affiliate');
         clearCart(); setOrderPlaced(true);
       }
@@ -556,21 +586,163 @@ export default function CheckoutPage() {
   }, [selectedMethod, items, finalTotal, amountToPayNow, isGift, selectedGiftId, discountCode, removeDiscount, state.giftMessage, clearCart, user, selectedAddressIndex, billingSameAsShipping, selectedBillingAddressIndex, loading, stockIssueCount, syncCartPrices]);
 
   if (orderPlaced) {
+    const methodLabel =
+      placedOrder?.paymentMethod === 'COD'
+        ? 'Cash on Delivery'
+        : placedOrder?.paymentMethod === 'PARTIAL_COD'
+          ? '20% Advance Paid · Balance on Delivery'
+          : 'Paid Online via Razorpay';
+    const shortId = placedOrder?.orderId ? `#${placedOrder.orderId.slice(-8).toUpperCase()}` : null;
+
     return (
       <>
         <style>{`
-          .ck-s{min-height:100vh;background:#ffffff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:40px 24px;font-family:'DM Sans',sans-serif;text-align:center}
-          .ck-s-icon{font-size:64px;margin-bottom:20px;animation:pop .5s cubic-bezier(.34,1.56,.64,1)}
-          @keyframes pop{from{transform:scale(0);opacity:0}to{transform:scale(1);opacity:1}}
-          .ck-s-title{font-family:'Cormorant Garamond',serif;font-size:36px;font-weight:300;color:#1a3a1a;margin-bottom:8px}
-          .ck-s-sub{font-size:14px;color:rgba(26,58,26,.6);line-height:1.7;margin-bottom:32px;max-width:320px}
-          .ck-s-btn{padding:14px 40px;background:#2d5a27;color:white;border:none;border-radius:50px;font-family:'DM Sans',sans-serif;font-size:11px;font-weight:700;letter-spacing:.22em;text-transform:uppercase;cursor:pointer;text-decoration:none;display:inline-block}
+          .ck-s{
+            min-height:100dvh;
+            background:linear-gradient(180deg,#f7f4ec 0%,#ffffff 55%);
+            display:flex;align-items:center;justify-content:center;
+            padding:28px 18px 40px;font-family:'DM Sans',sans-serif;
+          }
+          .ck-s-card{
+            width:100%;max-width:440px;background:#ffffff;
+            border:1px solid rgba(45,90,39,.12);border-radius:24px;
+            padding:32px 22px 26px;text-align:center;
+            box-shadow:0 18px 50px rgba(26,58,26,.08);
+          }
+          .ck-s-badge{
+            position:relative;width:76px;height:76px;margin:0 auto 18px;
+            border-radius:50%;background:rgba(45,90,39,.1);
+            display:flex;align-items:center;justify-content:center;
+            animation:ckPop .5s cubic-bezier(.34,1.56,.64,1);
+          }
+          .ck-s-badge-inner{
+            width:54px;height:54px;border-radius:50%;background:#2d5a27;
+            color:#ffffff;display:flex;align-items:center;justify-content:center;
+            box-shadow:0 8px 20px rgba(45,90,39,.28);
+          }
+          .ck-s-sparkle{
+            position:absolute;color:#c9a84c;font-size:14px;line-height:1;
+          }
+          .ck-s-sparkle.tl{top:-2px;left:2px}
+          .ck-s-sparkle.br{bottom:2px;right:0}
+          @keyframes ckPop{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
+          .ck-s-eyebrow{
+            font-size:10px;font-weight:700;letter-spacing:.22em;
+            text-transform:uppercase;color:#c9a84c;margin-bottom:6px;
+          }
+          .ck-s-title{
+            font-family:'Cormorant Garamond',serif;font-size:34px;
+            font-weight:500;color:#1a3a1a;line-height:1.1;margin-bottom:8px;
+          }
+          .ck-s-sub{
+            font-size:13.5px;color:rgba(26,58,26,.68);line-height:1.6;
+            margin:0 auto 20px;max-width:340px;
+          }
+          .ck-s-summary{
+            background:#faf8f3;border:1px solid rgba(45,90,39,.1);
+            border-radius:16px;padding:14px 16px;margin-bottom:18px;text-align:left;
+          }
+          .ck-s-row{
+            display:flex;align-items:center;justify-content:space-between;
+            gap:12px;font-size:12.5px;padding:6px 0;color:#1e3020;
+          }
+          .ck-s-row + .ck-s-row{border-top:1px dashed rgba(45,90,39,.1)}
+          .ck-s-label{color:rgba(26,58,26,.58)}
+          .ck-s-val{font-weight:600;color:#1a3a1a;text-align:right}
+          .ck-s-mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em}
+          .ck-s-steps{
+            display:flex;flex-direction:column;gap:9px;text-align:left;
+            padding:0 4px;margin-bottom:22px;
+          }
+          .ck-s-step{
+            display:flex;align-items:flex-start;gap:10px;
+            font-size:12px;color:rgba(26,58,26,.72);line-height:1.45;
+          }
+          .ck-s-dot{
+            flex:none;width:18px;height:18px;border-radius:50%;
+            background:rgba(201,168,76,.18);color:#8f6d1b;
+            font-size:10px;font-weight:700;display:flex;
+            align-items:center;justify-content:center;margin-top:1px;
+          }
+          .ck-s-actions{display:flex;flex-direction:column;gap:10px}
+          .ck-s-btn{
+            width:100%;padding:14px 24px;background:#2d5a27;color:#ffffff;
+            border:none;border-radius:50px;font-family:'DM Sans',sans-serif;
+            font-size:11px;font-weight:700;letter-spacing:.2em;
+            text-transform:uppercase;cursor:pointer;text-decoration:none;
+            display:inline-flex;align-items:center;justify-content:center;
+            transition:background .2s;
+          }
+          @media(hover:hover){.ck-s-btn:hover{background:#23471e}}
+          .ck-s-btn-sec{
+            width:100%;padding:13px 24px;background:transparent;color:#2d5a27;
+            border:1.5px solid rgba(45,90,39,.28);border-radius:50px;
+            font-family:'DM Sans',sans-serif;font-size:11px;font-weight:700;
+            letter-spacing:.18em;text-transform:uppercase;cursor:pointer;
+            text-decoration:none;display:inline-flex;align-items:center;justify-content:center;
+            transition:background .2s,border-color .2s;
+          }
+          @media(hover:hover){.ck-s-btn-sec:hover{background:rgba(45,90,39,.05);border-color:#2d5a27}}
         `}</style>
         <div className="ck-s">
-          <div className="ck-s-icon"><Em c="✅" /></div>
-          <h1 className="ck-s-title">Order Placed!</h1>
-          <p className="ck-s-sub">Your order is confirmed. You&apos;ll receive a confirmation email shortly.</p>
-          <Link href="/" className="ck-s-btn">Continue Shopping</Link>
+          <div className="ck-s-card">
+            <div className="ck-s-badge" aria-hidden="true">
+              <span className="ck-s-sparkle tl">✦</span>
+              <span className="ck-s-sparkle br">✦</span>
+              <div className="ck-s-badge-inner">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+              </div>
+            </div>
+
+            <p className="ck-s-eyebrow">Order Confirmed</p>
+            <h1 className="ck-s-title">Thank You for Sparkling!</h1>
+            <p className="ck-s-sub">
+              Your order is confirmed{placedOrder?.email ? ` and we've emailed your receipt to ${placedOrder.email}` : ". You'll receive a confirmation email shortly"}.
+            </p>
+
+            {placedOrder && (
+              <div className="ck-s-summary">
+                {shortId && (
+                  <div className="ck-s-row">
+                    <span className="ck-s-label">Order ID</span>
+                    <span className="ck-s-val ck-s-mono">{shortId}</span>
+                  </div>
+                )}
+                <div className="ck-s-row">
+                  <span className="ck-s-label">Order Total</span>
+                  <span className="ck-s-val">₹{placedOrder.total.toLocaleString('en-IN')}</span>
+                </div>
+                <div className="ck-s-row">
+                  <span className="ck-s-label">Payment</span>
+                  <span className="ck-s-val">{methodLabel}</span>
+                </div>
+                <div className="ck-s-row">
+                  <span className="ck-s-label">Delivery</span>
+                  <span className="ck-s-val">
+                    {placedOrder.itemCount} {placedOrder.itemCount === 1 ? 'item' : 'items'} · {placedOrder.deliveryType === 'express' ? 'Express (2–3 days)' : 'Standard (4–6 days)'}{placedOrder.city ? ` · ${placedOrder.city}` : ''}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            <div className="ck-s-steps">
+              <div className="ck-s-step">
+                <span className="ck-s-dot">1</span>
+                <span>Email &amp; WhatsApp updates will keep you posted at every step.</span>
+              </div>
+              <div className="ck-s-step">
+                <span className="ck-s-dot">2</span>
+                <span>Your pieces are carefully packed and dispatched within 24–48 hours.</span>
+              </div>
+            </div>
+
+            <div className="ck-s-actions">
+              <Link href="/profile" className="ck-s-btn">Track My Order</Link>
+              <Link href="/" className="ck-s-btn-sec">Continue Shopping</Link>
+            </div>
+          </div>
         </div>
       </>
     );

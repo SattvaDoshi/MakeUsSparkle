@@ -26,6 +26,7 @@ export type AdminComboProduct = {
 export type AdminCombo = {
 	_id: string;
 	name: string;
+	shortDescription?: string;
 	description?: string;
 	type: "curated" | "custom";
 	status: "active" | "inactive";
@@ -90,6 +91,7 @@ type ModalState = {
 	kind: "curated" | "custom";
 	id?: string;
 	name: string;
+	shortDescription: string;
 	description: string;
 	status: "active" | "inactive";
 	displayOrder: string;
@@ -113,6 +115,7 @@ const defaultModal: ModalState = {
 	mode: "create",
 	kind: "curated",
 	name: "",
+	shortDescription: "",
 	description: "",
 	status: "active",
 	displayOrder: "0",
@@ -186,6 +189,7 @@ export default function AdminCombosTab({
 			kind: combo.type,
 			id: combo._id,
 			name: combo.name || "",
+			shortDescription: combo.shortDescription || "",
 			description: combo.description || "",
 			status: combo.status || "active",
 			displayOrder: String(combo.displayOrder || 0),
@@ -369,6 +373,7 @@ export default function AdminCombosTab({
 		if (!modal) return new FormData();
 		const fd = new FormData();
 		fd.append("name", modal.name.trim());
+		fd.append("shortDescription", (modal.shortDescription || "").trim());
 		if (modal.description) fd.append("description", modal.description.trim());
 		fd.append("status", modal.status);
 		fd.append("displayOrder", modal.displayOrder);
@@ -677,6 +682,11 @@ export default function AdminCombosTab({
 									<div style={FIELD}>
 										<label style={LABEL}>Name *</label>
 										<input required placeholder="Enter combo name..." value={modal.name} onChange={e => upModal({ name: e.target.value })} style={INP} />
+									</div>
+
+									<div style={FIELD}>
+										<label style={LABEL}>Short Description</label>
+										<input placeholder="e.g. Curated bow jewellery gift hamper for every occasion" value={modal.shortDescription} onChange={e => upModal({ shortDescription: e.target.value })} style={INP} autoComplete="off" />
 									</div>
 
 									<div style={FIELD}>

@@ -47,6 +47,7 @@ export interface ProductCardProduct {
   type?: string;
   perCharmPrice?: number;
   charmPieceOptions?: number[];
+  charmPiecePricing?: { count: number; price: number }[];
   stock?: number;
   sizes?: string[];
   allowCustomization?: boolean;
@@ -70,7 +71,7 @@ export default function ProductCard({
   productLinkBase?: string;
 }) {
   const {
-    name, price, originalPrice, badge, images, colors, perCharmPrice, charmPieceOptions,
+    name, price, originalPrice, badge, images, colors, perCharmPrice, charmPieceOptions, charmPiecePricing,
   } = product;
 
   const { toggleItem, isWished } = useWishlist();
@@ -87,14 +88,27 @@ export default function ProductCard({
   const primary = gallery[0];
   const secondary = gallery[1];
 
-  const discount =
+  const discountRatio =
     originalPrice && originalPrice > price
-      ? Math.round(((originalPrice - price) / originalPrice) * 100)
-      : null;
+      ? (originalPrice - price) / originalPrice
+      : 0;
+  const discount = discountRatio > 0 ? Math.round(discountRatio * 100) : null;
 
-  const isFromPrice = Boolean(perCharmPrice && perCharmPrice > 0);
+  const hasCharmPricing = Boolean(
+    (charmPiecePricing && charmPiecePricing.length > 0) || (perCharmPrice && perCharmPrice > 0)
+  );
+  const startingCharmAddon = charmPiecePricing && charmPiecePricing.length > 0
+    ? Math.min(...charmPiecePricing.map((t) => Number(t.price) || 0))
+    : (perCharmPrice && perCharmPrice > 0 ? (charmPieceOptions?.[0] ?? 1) * perCharmPrice : 0);
+
+  const isFromPrice = hasCharmPricing && startingCharmAddon > 0;
+  const shownOriginalPrice = isFromPrice && originalPrice
+    ? originalPrice + startingCharmAddon
+    : originalPrice;
   const shownPrice = isFromPrice
-    ? price + (charmPieceOptions?.[0] ?? 1) * (perCharmPrice as number)
+    ? (discountRatio > 0 && shownOriginalPrice
+        ? Math.round(shownOriginalPrice * (1 - discountRatio))
+        : price + startingCharmAddon)
     : price;
 
   const slug = (product.href ?? '').split('/').pop() || String(product.id);
@@ -236,7 +250,7 @@ export default function ProductCard({
 
         <div className={styles.priceRow}>
           <span className={styles.price}>{isFromPrice ? `From ${formatINR(shownPrice)}` : formatINR(price)}</span>
-          {discount && originalPrice ? <span className={styles.was}>{formatINR(originalPrice)}</span> : null}
+          {discount && shownOriginalPrice ? <span className={styles.was}>{formatINR(shownOriginalPrice)}</span> : null}
           {discount ? <span className={styles.off}>{discount}% off</span> : null}
         </div>
       </div>

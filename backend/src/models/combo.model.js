@@ -49,6 +49,7 @@ const comboProductSchema = new mongoose.Schema({
 const comboSchema = new mongoose.Schema(
   {
     name: String,
+    shortDescription: String,
     description: String,
     type: {
       type: String,

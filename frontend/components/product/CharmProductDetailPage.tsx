@@ -904,10 +904,8 @@ export default function CharmProductDetailPage({ slug }: { slug: string }) {
   const basePrice = discountedPrice || price;
   const baseOriginalPrice = (originalPrice && originalPrice > basePrice) ? originalPrice : ((price && price > basePrice) ? price : basePrice);
 
-  let discount = 0;
-  if (baseOriginalPrice > basePrice) {
-    discount = Math.round(((baseOriginalPrice - basePrice) / baseOriginalPrice) * 100);
-  }
+  const discountRatio = baseOriginalPrice > basePrice ? (baseOriginalPrice - basePrice) / baseOriginalPrice : 0;
+  const discount = discountRatio > 0 ? Math.round(discountRatio * 100) : 0;
 
   const currentStock = matchingVariant?.stock ?? stock;
   const sizeOptions = sizes.length > 0 ? sizes : [];
@@ -941,8 +939,10 @@ export default function CharmProductDetailPage({ slug }: { slug: string }) {
   };
   const charmsPrice = getCharmsPrice(selectedCharmCount);
 
-  const totalCharmPrice = basePrice + chainPrice + charmsPrice;
   const totalCharmOriginalPrice = baseOriginalPrice + chainPrice + charmsPrice;
+  const totalCharmPrice = discountRatio > 0
+    ? Math.round(totalCharmOriginalPrice * (1 - discountRatio))
+    : basePrice + chainPrice + charmsPrice;
   const totalWithGiftBox = totalCharmPrice + (giftBoxAdded ? (product?.giftBox?.price ? Number(product.giftBox.price) : 50) : 0);
 
   const wished = product ? isWished(product.id) : false;

@@ -84,13 +84,16 @@ export default function CategorySection() {
           list.push({ name: s.name, img: s.image || FALLBACK_IMAGE, href: `/subcategory/${s.slug}` });
           byCat.set(s.categoryId, list);
         });
-        setCategories(filtered.map((c) => ({
-          id: c.id,
-          name: c.name,
-          img: c.image || FALLBACK_IMAGE,
-          href: DIRECT_SLUGS.has(c.slug) ? `/subcategory/${c.slug}` : `/categories/${tab}/${c.slug}`,
-          sub: sortSubs(byCat.get(c.id) || []),
-        })));
+        setCategories(filtered.map((c) => {
+          const isGiftHamper = c.slug === 'gift-hampers' || c.name?.trim().toLowerCase() === 'gift hampers';
+          return {
+            id: c.id,
+            name: c.name,
+            img: c.image || FALLBACK_IMAGE,
+            href: isGiftHamper ? '/combos' : DIRECT_SLUGS.has(c.slug) ? `/subcategory/${c.slug}` : `/categories/${tab}/${c.slug}`,
+            sub: sortSubs(byCat.get(c.id) || []),
+          };
+        }));
         setActiveIdx(0);
       })
       .catch(() => { if (live) { setCategories([]); setActiveIdx(0); } })

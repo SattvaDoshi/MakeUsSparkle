@@ -88,6 +88,7 @@ interface PresetCombo {
   id: string;
   name: string;
   tagline: string;
+  shortDescription?: string;
   description?: string;
   price: number;
   originalPrice: number;
@@ -107,6 +108,7 @@ interface CustomComboSlot {
   id: string;
   name: string;
   tagline: string;
+  shortDescription?: string;
   description?: string;
   maxItems: number;
   fixedPrice: number;
@@ -1055,7 +1057,9 @@ function PresetHamperSection({ combo, variants, comboVariant, onComboVariantChan
         <div className="hamper-main-info" ref={infoRef}>
           <span className="hamper-eyebrow">{combo.badge || 'Curated Set'}</span>
           <h1 className="hamper-title">{combo.name}</h1>
-          <p className="hamper-tagline">{combo.tagline}</p>
+          {(combo.shortDescription || combo.tagline) && (
+            <p className="hamper-tagline">{combo.shortDescription || combo.tagline}</p>
+          )}
           <div className="hamper-price-row">
             <span className="hamper-price">₹{currentPrice.toLocaleString('en-IN')}</span>
             {currentOriginalPrice > currentPrice && (
@@ -1501,7 +1505,9 @@ function CustomBuilderSection({ slot, selectedIds, variants, comboVariant, onCom
         )}
         <div className="builder-header-text">
           <h2 className="builder-header-title">{slot.name}</h2>
-          <p className="builder-header-tagline">{slot.tagline}</p>
+          {(slot.shortDescription || slot.tagline) && (
+            <p className="builder-header-tagline">{slot.shortDescription || slot.tagline}</p>
+          )}
           {slot.description && <p className="builder-header-desc">{slot.description}</p>}
           {slot.pricingVariants && slot.pricingVariants.length > 0 && (
             <PricingTierSelector
@@ -1829,6 +1835,7 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
                 id: c._id,
                 name: c.name,
                 tagline: c.tagline || '',
+                shortDescription: c.shortDescription || '',
                 description: c.description || '',
                 price: c.price,
                 originalPrice: c.originalPrice || c.price,
@@ -1848,6 +1855,7 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
                 id: c._id,
                 name: c.name,
                 tagline: c.tagline || '',
+                shortDescription: c.shortDescription || '',
                 description: c.description || '',
                 maxItems: c.itemsCount || 1,
                 fixedPrice: c.price || 0,

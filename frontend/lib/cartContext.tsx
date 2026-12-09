@@ -497,8 +497,11 @@ const addItem = useCallback(
                 ? (specificPricing ? specificPricing.price : (product.perCharmPrice || 0) * charmCount)
                 : 0;
 
-              currentPrice = basePrice + chainPrice + charmsPrice;
+              const discountRatio = baseOrig && baseOrig > basePrice ? (baseOrig - basePrice) / baseOrig : 0;
               expectedOriginal = baseOrig ? baseOrig + chainPrice + charmsPrice : null;
+              currentPrice = discountRatio > 0 && expectedOriginal
+                ? Math.round(expectedOriginal * (1 - discountRatio))
+                : basePrice + chainPrice + charmsPrice;
             } else if (item.variantLabel && Array.isArray(product.quantityVariants) && product.quantityVariants.length > 0) {
               const qv = product.quantityVariants.find(q => q.label === item.variantLabel);
               if (qv) {

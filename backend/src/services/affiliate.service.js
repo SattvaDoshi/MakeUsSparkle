@@ -299,8 +299,7 @@ class AffiliateService {
 
 		const newLink = await AffiliateLink.create({
 			affiliate: userId,
-			product: isCombo ? null : productId,
-			combo: isCombo ? productId : null,
+			...(isCombo ? { combo: productId } : { product: productId }),
 			itemType: isCombo ? "combo" : "product",
 			itemTitle,
 			itemImage,

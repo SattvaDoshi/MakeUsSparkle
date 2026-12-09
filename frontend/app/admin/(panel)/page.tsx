@@ -264,6 +264,7 @@ type AdminGender = {
 export type AdminCombo = {
 	_id: string;
 	name: string;
+	shortDescription?: string;
 	description?: string;
 	type: "curated" | "custom";
 	status: "active" | "inactive";

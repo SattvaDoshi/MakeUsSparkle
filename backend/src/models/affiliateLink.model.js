@@ -11,13 +11,13 @@ const affiliateLinkSchema = new mongoose.Schema(
 		product: {
 			type: mongoose.Schema.Types.ObjectId,
 			ref: "Product",
-			default: null,
+			default: undefined,
 			index: true,
 		},
 		combo: {
 			type: mongoose.Schema.Types.ObjectId,
 			ref: "Combo",
-			default: null,
+			default: undefined,
 			index: true,
 		},
 		itemType: {
@@ -72,8 +72,14 @@ const affiliateLinkSchema = new mongoose.Schema(
 	{ timestamps: true }
 );
 
-affiliateLinkSchema.index({ affiliate: 1, product: 1 }, { sparse: true });
-affiliateLinkSchema.index({ affiliate: 1, combo: 1 }, { sparse: true });
+affiliateLinkSchema.index(
+	{ affiliate: 1, product: 1 },
+	{ unique: true, partialFilterExpression: { product: { $type: "objectId" } } }
+);
+affiliateLinkSchema.index(
+	{ affiliate: 1, combo: 1 },
+	{ unique: true, partialFilterExpression: { combo: { $type: "objectId" } } }
+);
 
 const AffiliateLink = mongoose.model("AffiliateLink", affiliateLinkSchema);
 export default AffiliateLink;

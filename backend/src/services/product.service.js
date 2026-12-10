@@ -485,12 +485,22 @@ class ProductService {
 		try {
 			if (!mongoose.isValidObjectId(productId)) throw new Error("Product not found");
 			const product = await Product.findById(productId)
-				.populate("crossProducts", "_id title price discountedPrice mainImage images")
+				.populate({
+					path: "crossProducts",
+					select: "_id title slug price discountedPrice discountTag offerTag mainImage images category categories subCategory subCategories tags",
+					populate: [
+						{ path: "category", select: "name slug" },
+						{ path: "subCategory", select: "name slug" },
+					],
+				})
 				.lean();
 			if (!product) {
 				throw new Error("Product not found");
 			}
 			await this.attachOfferTags(product);
+			if (Array.isArray(product.crossProducts) && product.crossProducts.length > 0) {
+				await this.attachOfferTags(product.crossProducts);
+			}
 			return { success: true, product };
 		} catch (error) {
 			console.error("Error fetching product:", error);

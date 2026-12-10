@@ -358,20 +358,39 @@ type CrossProductItem = {
   _id: string;
   title: string;
   price: number;
+  originalPrice?: number | null;
   discountedPrice?: number | null;
+  discountTag?: string | null;
+  offerTag?: string | null;
   mainImage?: string | null;
   images?: string[];
 };
 
 export function CompleteTheLookStrip({ items }: { items?: CrossProductItem[] }) {
-  const goesWellWith = items && items.length > 0
+  const goesWellWith: Array<{
+    id: string | number;
+    name: string;
+    price: number;
+    originalPrice: number;
+    offerTag?: string | null;
+    image: string;
+    href: string;
+  }> = items && items.length > 0
     ? items.map((p) => {
-        const sale = p.discountedPrice && p.discountedPrice > 0 && p.discountedPrice < p.price ? p.discountedPrice : p.price;
+        const dbPrice = Number(p.price ?? 0);
+        const discounted = p.discountedPrice != null && Number(p.discountedPrice) > 0 ? Number(p.discountedPrice) : null;
+        const original = p.originalPrice != null && Number(p.originalPrice) > 0
+          ? Number(p.originalPrice)
+          : dbPrice;
+        const sale = (discounted && original > discounted)
+          ? discounted
+          : (discounted && discounted < dbPrice ? discounted : dbPrice);
         return {
           id: p._id,
           name: p.title,
           price: sale,
-          originalPrice: p.price,
+          originalPrice: original,
+          offerTag: p.offerTag || null,
           image: p.mainImage || p.images?.[0] || '',
           href: `/products/${p._id}`,
         };
@@ -396,12 +415,13 @@ export function CompleteTheLookStrip({ items }: { items?: CrossProductItem[] }) 
           const disc = item.originalPrice > item.price && item.originalPrice > 0
             ? Math.round(((item.originalPrice - item.price) / item.originalPrice) * 100)
             : 0;
+          const badgeLabel = disc > 0 ? `${disc}% off` : (item.offerTag || null);
           return (
             <a key={item.id} href={item.href} className="ctl-card">
               <div className="ctl-img-wrap">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={item.image} alt={item.name} className="ctl-img" loading="lazy" onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} />
-                {disc > 0 && <span className="ctl-disc-badge">{disc}% off</span>}
+                {badgeLabel && <span className="ctl-disc-badge">{badgeLabel}</span>}
               </div>
               <div className="ctl-card-info">
                 <p className="ctl-card-name">{item.name}</p>

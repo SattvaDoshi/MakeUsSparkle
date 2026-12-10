@@ -133,7 +133,10 @@ export interface CatalogProduct {
     _id: string;
     title: string;
     price: number;
+    originalPrice?: number | null;
     discountedPrice?: number | null;
+    discountTag?: string | null;
+    offerTag?: string | null;
     mainImage?: string | null;
     images?: string[];
   }>;
@@ -512,14 +515,27 @@ function normalizeProduct(
     sizeChartSteps: item.sizeChartSteps || "",
     wornPhotos: Array.isArray((item as any).wornPhotos) ? (item as any).wornPhotos.filter((w: any) => w?.url).map((w: any) => ({ url: w.url, caption: w.caption || '' })) : [],
     crossProducts: Array.isArray((item as any).crossProducts)
-      ? (item as any).crossProducts.map((cp: any) => ({
-          _id: cp._id ? String(cp._id) : String(cp),
-          title: cp.title || "Product",
-          price: Number(cp.price ?? 0),
-          discountedPrice: cp.discountedPrice !== undefined && cp.discountedPrice !== null ? Number(cp.discountedPrice) : null,
-          mainImage: cp.mainImage || (Array.isArray(cp.images) ? cp.images[0] : null) || null,
-          images: Array.isArray(cp.images) ? cp.images : [],
-        }))
+      ? (item as any).crossProducts.map((cp: any) => {
+          const cpDbPrice = Number(cp.price ?? 0);
+          const cpDiscounted = cp.discountedPrice != null && Number(cp.discountedPrice) > 0 ? Number(cp.discountedPrice) : null;
+          const cpOriginal = cp.originalPrice != null && Number(cp.originalPrice) > 0
+            ? Number(cp.originalPrice)
+            : (cpDiscounted && cpDiscounted < cpDbPrice ? cpDbPrice : null);
+          const cpPrice = (cpDiscounted && cpOriginal && cpOriginal > cpDiscounted)
+            ? cpDiscounted
+            : (cpDiscounted && cpDiscounted < cpDbPrice ? cpDiscounted : cpDbPrice);
+          return {
+            _id: cp._id ? String(cp._id) : String(cp),
+            title: cp.title || "Product",
+            price: cpPrice,
+            originalPrice: cpOriginal,
+            discountedPrice: cpDiscounted,
+            discountTag: cp.discountTag || null,
+            offerTag: cp.offerTag || null,
+            mainImage: cp.mainImage || (Array.isArray(cp.images) ? cp.images[0] : null) || null,
+            images: Array.isArray(cp.images) ? cp.images : [],
+          };
+        })
       : [],
     giftBox: item.giftBox
       ? {

@@ -393,13 +393,15 @@ export function CompleteTheLookStrip({ items }: { items?: CrossProductItem[] }) 
       </div>
       <div className="ctl-strip-scroll" ref={scrollRef}>
         {goesWellWith.map((item) => {
-          const disc = Math.round(((item.originalPrice - item.price) / item.originalPrice) * 100);
+          const disc = item.originalPrice > item.price && item.originalPrice > 0
+            ? Math.round(((item.originalPrice - item.price) / item.originalPrice) * 100)
+            : 0;
           return (
             <a key={item.id} href={item.href} className="ctl-card">
               <div className="ctl-img-wrap">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={item.image} alt={item.name} className="ctl-img" loading="lazy" onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} />
-                <span className="ctl-disc-badge">{disc}% off</span>
+                {disc > 0 && <span className="ctl-disc-badge">{disc}% off</span>}
               </div>
               <div className="ctl-card-info">
                 <p className="ctl-card-name">{item.name}</p>

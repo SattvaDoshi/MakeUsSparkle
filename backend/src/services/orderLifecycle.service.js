@@ -84,7 +84,7 @@ export async function completePaidOrder(orderId, { transactionId = null, signatu
 			{ path: "items.selectedCharms" },
 			{ path: "items.selectionGroups.items.item" },
 		]);
-		await emailService.sendOrderConfirmationEmail(populated.user.email, order._id, order.items, order.totalAmount);
+		await emailService.sendOrderConfirmationEmail(populated.user.email, order.orderNumber || order._id, order.items, order.totalAmount);
 	} catch (e) {
 		console.error("[orderLifecycle] confirmation email failed (order is still paid):", e.message);
 	}

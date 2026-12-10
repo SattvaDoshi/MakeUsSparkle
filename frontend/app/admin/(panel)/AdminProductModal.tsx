@@ -107,8 +107,12 @@ export default function AdminProductModal({ mode, initialData, onClose, onSucces
 	// Main form state
 	const [form, setForm] = useState({
 		title: initialData?.title || "",
-		category: initialData?.category?._id || initialData?.category || "",
-		subCategory: initialData?.subCategory?._id || initialData?.subCategory || "",
+		categories: (initialData?.categories?.length
+			? initialData.categories.map((c: any) => c._id || c)
+			: (initialData?.category ? [initialData?.category?._id || initialData?.category] : [])) as string[],
+		subCategories: (initialData?.subCategories?.length
+			? initialData.subCategories.map((sc: any) => sc._id || sc)
+			: (initialData?.subCategory ? [initialData?.subCategory?._id || initialData?.subCategory] : [])) as string[],
 		styles: initialData?.styles?.map((s: any) => s._id || s) || (initialData?.style ? [initialData?.style?._id || initialData?.style] : []),
 		gender: getGenderSlug(initialData?.gender),
 		price: initialData?.price?.toString() || "",
@@ -355,29 +359,24 @@ export default function AdminProductModal({ mode, initialData, onClose, onSucces
 	]), []);
 
 	const isCharmOrKeychain = useMemo(() => {
-		if (!form.category) return false;
-		const selectedCat = categories.find(c => c._id === form.category);
-		if (!selectedCat) return false;
-		const name = (selectedCat.name || selectedCat.title || "").toLowerCase().trim();
-		const slug = (selectedCat.slug || "").toLowerCase().trim();
+		if (!form.categories.length && !form.subCategories.length) return false;
+		const selectedCats = categories.filter(c => form.categories.includes(c._id));
+		const selectedSubCats = subCategories.filter(s => form.subCategories.includes(s._id));
+		const allTargets = [...selectedCats, ...selectedSubCats];
 
-		const selectedSubCat = subCategories.find(s => s._id === form.subCategory);
-		const subName = (selectedSubCat?.name || selectedSubCat?.title || "").toLowerCase().trim();
-		const subSlug = (selectedSubCat?.slug || "").toLowerCase().trim();
-
-		return (
-			name.includes("charm") ||
-			name.includes("keychain") ||
-			slug.includes("charm") ||
-			slug.includes("keychain") ||
-			subName.includes("charm") ||
-			subName.includes("keychain") ||
-			subSlug.includes("charm") ||
-			subSlug.includes("keychain") ||
-			CHARM_KEYCHAIN_CATEGORY_NAMES.has(name) ||
-			CHARM_KEYCHAIN_CATEGORY_NAMES.has(slug)
-		);
-	}, [form.category, form.subCategory, categories, subCategories, CHARM_KEYCHAIN_CATEGORY_NAMES]);
+		return allTargets.some((item) => {
+			const name = (item.name || item.title || "").toLowerCase().trim();
+			const slug = (item.slug || "").toLowerCase().trim();
+			return (
+				name.includes("charm") ||
+				name.includes("keychain") ||
+				slug.includes("charm") ||
+				slug.includes("keychain") ||
+				CHARM_KEYCHAIN_CATEGORY_NAMES.has(name) ||
+				CHARM_KEYCHAIN_CATEGORY_NAMES.has(slug)
+			);
+		});
+	}, [form.categories, form.subCategories, categories, subCategories, CHARM_KEYCHAIN_CATEGORY_NAMES]);
 
 	const handleTotalCharmsChange = (val: string) => {
 		setForm(f => ({ ...f, totalCharms: val }));
@@ -433,9 +432,9 @@ export default function AdminProductModal({ mode, initialData, onClose, onSucces
 	);
 
 	const filteredSubCategories = subCategories.filter((sc) => {
-		if (!form.category) return true;
+		if (!form.categories.length) return false;
 		const catId = typeof sc.category === "object" ? sc.category?._id : sc.category;
-		return catId === form.category;
+		return Boolean(catId && form.categories.includes(catId));
 	});
 
 	// Color management
@@ -550,8 +549,10 @@ export default function AdminProductModal({ mode, initialData, onClose, onSucces
 			formData.append("sizeChartSteps", form.sizeChartSteps);
 			if (form.gender) formData.append("gender", form.gender);
 
-			if (form.category) formData.append("category", form.category);
-			if (form.subCategory) formData.append("subCategory", form.subCategory);
+			formData.append("categories", JSON.stringify(form.categories));
+			if (form.categories[0]) formData.append("category", form.categories[0]);
+			formData.append("subCategories", JSON.stringify(form.subCategories));
+			if (form.subCategories[0]) formData.append("subCategory", form.subCategories[0]);
 			if (form.styles.length > 0) formData.append("styles", JSON.stringify(form.styles));
 
 			form.tags.forEach((t: string) => formData.append("tags", t));
@@ -854,8 +855,8 @@ export default function AdminProductModal({ mode, initialData, onClose, onSucces
 											setForm({
 												...form,
 												gender: e.target.value as GenderValue | "",
-												category: "",
-												subCategory: "",
+												categories: [],
+												subCategories: [],
 												styles: [],
 											})
 										}
@@ -878,60 +879,102 @@ export default function AdminProductModal({ mode, initialData, onClose, onSucces
 
 								<div className="input-group" style={{ display: "grid", gap: "0.4rem" }}>
 									<label style={{ fontSize: "0.85rem", fontWeight: 600, color: "#3d4a20" }}>
-										Category
+										Categories (Multi-select)
 									</label>
-									<select
-										value={form.category}
-										onChange={(e) => {
-											setForm({ ...form, category: e.target.value, subCategory: "" });
-										}}
-										disabled={!form.gender}
+									<div
 										style={{
 											padding: "0.7rem",
 											border: "1px solid #d4d4c8",
 											borderRadius: "6px",
 											fontSize: "0.95rem",
 											background: "#fff",
+											maxHeight: "150px",
+											overflowY: "auto",
 											opacity: !form.gender ? 0.6 : 1,
+											pointerEvents: !form.gender ? "none" : "auto",
 										}}
 									>
-										<option value="">
-											{form.gender ? "Select Category..." : "Select gender first"}
-										</option>
-										{filteredCategories.map((c) => (
-											<option key={c._id} value={c._id}>
-												{c.name || c.title}
-											</option>
-										))}
-									</select>
+										{!form.gender && (
+											<span style={{ color: "#6b6b60" }}>Select gender first</span>
+										)}
+										{form.gender && filteredCategories.map((c) => {
+											const catGender = getGenderSlug(getTaxonomyGender(c));
+											const genderTag = catGender ? ` (${catGender.charAt(0).toUpperCase() + catGender.slice(1)})` : "";
+											return (
+												<label key={c._id} style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.4rem", cursor: "pointer" }}>
+													<input
+														type="checkbox"
+														checked={form.categories.includes(c._id)}
+														onChange={(e) => {
+															const newCategories = e.target.checked
+																? [...form.categories, c._id]
+																: form.categories.filter((id: string) => id !== c._id);
+															const validSubIds = new Set(
+																subCategories
+																	.filter((sc) => {
+																		const cId = typeof sc.category === "object" ? sc.category?._id : sc.category;
+																		return Boolean(cId && newCategories.includes(cId));
+																	})
+																	.map((sc) => sc._id)
+															);
+															setForm({
+																...form,
+																categories: newCategories,
+																subCategories: form.subCategories.filter((id: string) => validSubIds.has(id)),
+															});
+														}}
+													/>
+													<span style={{ fontSize: "0.9rem" }}>{c.name || c.title}{genderTag}</span>
+												</label>
+											);
+										})}
+									</div>
 								</div>
 
 								<div className="input-group" style={{ display: "grid", gap: "0.4rem" }}>
 									<label style={{ fontSize: "0.85rem", fontWeight: 600, color: "#3d4a20" }}>
-										Sub Category
+										Sub Categories (Multi-select)
 									</label>
-									<select
-										value={form.subCategory}
-										onChange={(e) => setForm({ ...form, subCategory: e.target.value })}
-										disabled={!form.category}
+									<div
 										style={{
 											padding: "0.7rem",
 											border: "1px solid #d4d4c8",
 											borderRadius: "6px",
 											fontSize: "0.95rem",
 											background: "#fff",
-											opacity: !form.category ? 0.6 : 1,
+											maxHeight: "150px",
+											overflowY: "auto",
+											opacity: !form.categories.length ? 0.6 : 1,
+											pointerEvents: !form.categories.length ? "none" : "auto",
 										}}
 									>
-										<option value="">
-											{form.category ? "Select Sub Category..." : "Select category first"}
-										</option>
-										{filteredSubCategories.map((c: any) => (
-											<option key={c._id} value={c._id}>
-												{c.name || c.title}
-											</option>
-										))}
-									</select>
+										{!form.categories.length && (
+											<span style={{ color: "#6b6b60" }}>Select category first</span>
+										)}
+										{form.categories.length > 0 && filteredSubCategories.length === 0 && (
+											<span style={{ color: "#6b6b60" }}>No subcategories for selected categories</span>
+										)}
+										{form.categories.length > 0 && filteredSubCategories.map((sc: any) => {
+											const parentCat = typeof sc.category === "object" ? sc.category : categories.find((c) => c._id === sc.category);
+											const scGender = getGenderSlug(getTaxonomyGender(parentCat));
+											const genderTag = scGender ? ` (${scGender.charAt(0).toUpperCase() + scGender.slice(1)})` : "";
+											return (
+												<label key={sc._id} style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.4rem", cursor: "pointer" }}>
+													<input
+														type="checkbox"
+														checked={form.subCategories.includes(sc._id)}
+														onChange={(e) => {
+															const newSubs = e.target.checked
+																? [...form.subCategories, sc._id]
+																: form.subCategories.filter((id: string) => id !== sc._id);
+															setForm({ ...form, subCategories: newSubs });
+														}}
+													/>
+													<span style={{ fontSize: "0.9rem" }}>{sc.name || sc.title}{genderTag}</span>
+												</label>
+											);
+										})}
+									</div>
 								</div>
 
 								<div className="input-group" style={{ display: "grid", gap: "0.4rem" }}>

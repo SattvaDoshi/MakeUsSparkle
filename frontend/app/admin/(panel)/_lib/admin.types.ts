@@ -107,6 +107,7 @@ export type Warehouse = {
 
 export type AdminOrder = {
 	_id: string;
+	orderNumber?: string;
 	totalAmount?: number;
 	advanceAmount?: number;
 	balanceAmount?: number;

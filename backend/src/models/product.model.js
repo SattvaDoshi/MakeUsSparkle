@@ -140,10 +140,22 @@ const productSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "Category",
     },
+    categories: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Category",
+      }
+    ],
     subCategory: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "SubCategory",
     },
+    subCategories: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "SubCategory",
+      }
+    ],
     style: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Style",

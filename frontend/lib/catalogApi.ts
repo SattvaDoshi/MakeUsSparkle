@@ -71,9 +71,11 @@ export interface CatalogProduct {
   category: string;
   categoryId?: string;
   categorySlug: string;
+  categorySlugs?: string[];
   subCategory: string;
   subCategoryId?: string;
   subCategorySlug: string;
+  subCategorySlugs?: string[];
   style: string;
   styleId?: string;
   styleSlug: string;
@@ -211,7 +213,9 @@ interface BackendProduct {
     bandImage?: string;
   }>;
   category?: BackendMaybeRef;
+  categories?: BackendMaybeRef[];
   subCategory?: BackendMaybeRef;
+  subCategories?: BackendMaybeRef[];
   style?: BackendMaybeRef;
   gender?: "men" | "women" | "kids" | "unisex";
   stock?: number;
@@ -431,6 +435,23 @@ function normalizeProduct(
   const subCategorySlug = subCategory?.slug || "";
   const categorySlug = category?.slug || toSlug(categoryName);
 
+  const categoryIds = uniqueStrings([
+    categoryId,
+    ...(Array.isArray(item.categories) ? item.categories.map(getRefId) : []),
+  ]);
+  const subCategoryIds = uniqueStrings([
+    subCategoryId,
+    ...(Array.isArray(item.subCategories) ? item.subCategories.map(getRefId) : []),
+  ]);
+  const categorySlugs = uniqueStrings([
+    categorySlug,
+    ...categoryIds.map((id) => categoryMap.get(id)?.slug),
+  ]);
+  const subCategorySlugs = uniqueStrings([
+    subCategorySlug,
+    ...subCategoryIds.map((id) => subCategoryMap.get(id)?.slug),
+  ]);
+
   return {
     id: toNumericId(item._id),
     sourceId: item._id,
@@ -450,9 +471,11 @@ function normalizeProduct(
     category: categoryName,
     categoryId,
     categorySlug,
+    categorySlugs,
     subCategory: subCategoryName,
     subCategoryId,
     subCategorySlug,
+    subCategorySlugs,
     style: styleName,
     styleId,
     styleSlug: style?.slug || "",

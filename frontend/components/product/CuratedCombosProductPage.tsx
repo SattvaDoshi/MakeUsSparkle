@@ -1728,19 +1728,24 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
 
   const [mode, setMode] = useState<'preset' | 'custom'>('preset');
 
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const urlComboId = searchParams?.get('combo') || null;
+  const urlCustomId = searchParams?.get('custom') || null;
+
   const [presetCombos, setPresetCombos] = useState<PresetCombo[]>([]);
   const [customSlots, setCustomSlots] = useState<CustomComboSlot[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const [selectedComboId, setSelectedComboId] = useState<string>('');
-  const [presetView, setPresetView] = useState<'grid' | 'detail'>('grid');
+  const [selectedComboId, setSelectedComboId] = useState<string>(urlComboId || '');
+  const [presetView, setPresetView] = useState<'grid' | 'detail'>(urlComboId ? 'detail' : 'grid');
   // Back from a piece's page: keep what the shopper already picked (pieces in the box, their options) and the scroll spot.
   const [initialSnap] = useState(() => readPlpSnapshot<ComboPickState>());
   const [presetVariants, setPresetVariants]   = useState<Record<string, ProductVariant>>(initialSnap?.presetVariants ?? {});
   const [presetCartAdded, setPresetCartAdded] = useState<Record<string, boolean>>({});
 
-  const [selectedSlotId, setSelectedSlotId]   = useState<string>('');
-  const [customView, setCustomView] = useState<'grid' | 'detail'>('grid');
+  const [selectedSlotId, setSelectedSlotId]   = useState<string>(urlCustomId || '');
+  const [customView, setCustomView] = useState<'grid' | 'detail'>(urlCustomId ? 'detail' : 'grid');
   const [slotSelections, setSlotSelections] = useState<Record<string, string[]>>(initialSnap?.slotSelections ?? {});
   const [slotVariants, setSlotVariants] = useState<Record<string, Record<string, ProductVariant>>>(initialSnap?.slotVariants ?? {});
   const [customCartAdded, setCustomCartAdded] = useState<Record<string, boolean>>({});
@@ -1754,11 +1759,6 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
       setSlotVariants(snap.slotVariants ?? {}); setComboVariants(snap.comboVariants ?? {});
     },
   );
-
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const urlComboId = searchParams?.get('combo') || null;
-  const urlCustomId = searchParams?.get('custom') || null;
 
   useEffect(() => {
     if (urlComboId) {
@@ -2056,6 +2056,7 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
     later(() => setCustomCartAdded(prev => ({ ...prev, [slot.id]: false })), 1800, `custom-${slot.id}`);
   }
 
+  const isDetailIntent = Boolean(urlComboId || urlCustomId) || (mode === 'preset' ? presetView === 'detail' : customView === 'detail');
   const inDetail = !loading && (mode === 'preset' ? presetView === 'detail' : customView === 'detail');
 
   return (
@@ -2821,7 +2822,7 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
 
       <div className="page">
 
-        {inDetail ? null : (<>
+        {isDetailIntent ? null : (<>
         <div className="hero">
           <div className="hero-eyebrow">
             <span className="hero-line" />
@@ -2851,6 +2852,23 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
 
         <div className="layout" style={holdStyle}>
           {loading ? (
+            isDetailIntent ? (
+              <div className="hamper-page" style={{ minHeight: '60vh', padding: '16px' }} aria-busy="true" role="status" aria-label="Loading combo">
+                <div className="hamper-grid">
+                  <div className="hamper-gallery">
+                    <div style={{ aspectRatio: '4/5', width: '100%', borderRadius: '14px', background: 'linear-gradient(90deg, #ede5d5 25%, #f7f2ea 50%, #ede5d5 75%)', backgroundSize: '200% 100%', animation: 'comboShimmer 1.5s infinite' }} />
+                  </div>
+                  <div className="hamper-main-info" style={{ display: 'flex', flexDirection: 'column', gap: '14px', paddingTop: '12px' }}>
+                    <div style={{ height: '14px', width: '110px', background: '#ede5d5', borderRadius: '6px' }} />
+                    <div style={{ height: '32px', width: '75%', background: '#ede5d5', borderRadius: '6px' }} />
+                    <div style={{ height: '24px', width: '40%', background: '#ede5d5', borderRadius: '6px' }} />
+                    <div style={{ height: '72px', width: '100%', background: '#ede5d5', borderRadius: '8px', marginTop: '8px' }} />
+                    <div style={{ height: '48px', width: '100%', background: '#ede5d5', borderRadius: '50px', marginTop: '12px' }} />
+                  </div>
+                </div>
+                <style>{`@keyframes comboShimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }`}</style>
+              </div>
+            ) : (
             <div className="combo-grid" style={{ minHeight: '50vh', padding: '24px 16px' }} aria-busy="true" role="status" aria-label="Loading combos">
               {Array.from({ length: 4 }).map((_, i) => (
                 <div key={i} className="combo-card" style={{ background: '#faf6ee', border: '1px solid #ede5d5', borderRadius: '12px', overflow: 'hidden' }}>
@@ -2864,6 +2882,7 @@ export default function CuratedCombosPage({ gender = 'women' }: { gender?: strin
               ))}
               <style>{`@keyframes comboShimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }`}</style>
             </div>
+            )
           ) : mode === 'preset' ? (
             presetView === 'grid' ? (
               <PresetComboGrid

@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 
 const orderSchema = new mongoose.Schema(
   {
+    orderNumber: { type: String, unique: true, sparse: true, index: true },
     user: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     items: [
       {
@@ -157,6 +158,23 @@ const orderSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+const counterSchema = new mongoose.Schema({
+  _id: { type: String, required: true },
+  seq: { type: Number, default: 0 },
+});
+const Counter = mongoose.models.Counter || mongoose.model("Counter", counterSchema);
+
+orderSchema.pre("save", async function () {
+  if (this.isNew && !this.orderNumber) {
+    const counter = await Counter.findOneAndUpdate(
+      { _id: "orderNumber" },
+      { $inc: { seq: 1 } },
+      { upsert: true, returnDocument: "after" }
+    );
+    this.orderNumber = String(counter.seq).padStart(4, "0");
+  }
+});
 
 const Order = mongoose.model("Order", orderSchema);
 

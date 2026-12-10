@@ -220,10 +220,12 @@ class ProductService {
 		const gender = str(queryParams.gender);
 		const { minPrice, maxPrice, rating } = queryParams;
 		const query = {};
+		const andClauses = [];
 
-		if (category) query.category = category;
-		if (subCategory) query.subCategory = subCategory;
-		if (style) query.style = style;
+		if (category) andClauses.push({ $or: [{ category }, { categories: category }] });
+		if (subCategory) andClauses.push({ $or: [{ subCategory }, { subCategories: subCategory }] });
+		if (style) andClauses.push({ $or: [{ style }, { styles: style }] });
+		if (andClauses.length > 0) query.$and = andClauses;
 		if (gender) query.gender = gender;
 		if (rating) query.rating = { $gte: Number(rating) };
 		if (minPrice || maxPrice) {
@@ -633,6 +635,20 @@ class ProductService {
 		return [];
 	}
 
+	_parseIdArray(data, arrayKey, singleKey) {
+		try {
+			const raw = data?.[arrayKey];
+			if (typeof raw === "string") {
+				const parsed = JSON.parse(raw);
+				if (Array.isArray(parsed)) return parsed.map(String).filter(Boolean);
+			} else if (Array.isArray(raw)) {
+				return raw.map(String).filter(Boolean);
+			}
+		} catch (_) {}
+		const single = data?.[singleKey];
+		return single ? [String(single)] : [];
+	}
+
 	/**
 	 * Parse quantityVariants JSON string
 	 */
@@ -824,6 +840,8 @@ class ProductService {
 			const charmStocks = this._parseCharmStocks(productData);
 			const volumeDiscounts = this._parseVolumeDiscounts(productData);
 			const styles = this._parseStyles(productData);
+			const categories = this._parseIdArray(productData, "categories", "category");
+			const subCategories = this._parseIdArray(productData, "subCategories", "subCategory");
 			const quantityVariants = this._parseQuantityVariants(productData);
 
 			const product = await Product.create({
@@ -850,8 +868,10 @@ class ProductService {
 				perCharmPrice: productData.perCharmPrice ? Number(productData.perCharmPrice) : 0,
 				stock: productData.stock ? Number(productData.stock) : undefined,
 				gender,
-				category: productData.category || undefined,
-				subCategory: productData.subCategory || undefined,
+				category: categories[0] || productData.category || undefined,
+				categories,
+				subCategory: subCategories[0] || productData.subCategory || undefined,
+				subCategories,
 				style: styles.length > 0 ? styles[0] : (productData.style || undefined),
 				styles: styles,
 				tags: normalizeStringArray(productData.tags),
@@ -1167,8 +1187,18 @@ class ProductService {
 					perCharmPrice: updateData.perCharmPrice !== undefined ? Number(updateData.perCharmPrice) : product.perCharmPrice,
 					stock: updateData.stock ? Number(updateData.stock) : undefined,
 					gender: updateData.gender === undefined ? product.gender : gender,
-					category: updateData.category || undefined,
-					subCategory: updateData.subCategory || undefined,
+					...(updateData.categories !== undefined || updateData.category !== undefined
+						? (() => {
+								const cats = this._parseIdArray(updateData, "categories", "category");
+								return { category: cats[0] || undefined, categories: cats };
+							})()
+						: {}),
+					...(updateData.subCategories !== undefined || updateData.subCategory !== undefined
+						? (() => {
+								const subCats = this._parseIdArray(updateData, "subCategories", "subCategory");
+								return { subCategory: subCats[0] || undefined, subCategories: subCats };
+							})()
+						: {}),
 					tags: normalizeStringArray(updateData.tags),
 					seoTags: normalizeStringArray(updateData.seoTags),
 					costPrice: updateData.costPrice ? Number(updateData.costPrice) : undefined,

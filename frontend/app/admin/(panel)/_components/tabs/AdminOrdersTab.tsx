@@ -265,6 +265,7 @@ export default function AdminOrdersTab({ orders, onStatusChange, onDelete, onShi
 			const q = searchQuery.toLowerCase();
 			const matchesSearch = !q
 				|| order._id?.toLowerCase().includes(q)
+				|| order.orderNumber?.toLowerCase().includes(q)
 				|| order.user?.name?.toLowerCase().includes(q)
 				|| order.user?.email?.toLowerCase().includes(q)
 				|| order.razorpayOrderId?.toLowerCase().includes(q)
@@ -641,7 +642,9 @@ export default function AdminOrdersTab({ orders, onStatusChange, onDelete, onShi
 										{/* Order ID + date */}
 										<div className="ao-col">
 											<span className="ao-label">Order ID</span>
-											<span className="ao-val" style={{ fontFamily: "monospace", fontSize: 12 }}>{formatShortId(order._id)}</span>
+											<span className="ao-val" style={{ fontFamily: "monospace", fontSize: 12 }}>
+												{order.orderNumber ? `#${order.orderNumber}` : formatShortId(order._id)}
+											</span>
 											<span className="ao-val-sub">{formatDateTime(order.createdAt)}</span>
 										</div>
 

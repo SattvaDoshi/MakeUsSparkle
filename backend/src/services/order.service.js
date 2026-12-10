@@ -175,7 +175,7 @@ class OrderService {
 					{ path: "items.selectedCharms" },
 					{ path: "items.selectionGroups.items.item" },
 				]);
-				await emailService.sendOrderConfirmationEmail(populatedOrder.user.email, populatedOrder._id, populatedOrder.items, populatedOrder.totalAmount);
+				await emailService.sendOrderConfirmationEmail(populatedOrder.user.email, populatedOrder.orderNumber || populatedOrder._id, populatedOrder.items, populatedOrder.totalAmount);
 			}
 
 			// Record affiliate attribution (pending commission awaiting delivery)

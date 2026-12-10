@@ -485,7 +485,16 @@ export default function ProductsPage({
     }
 
     if (type) {
-      list = list.filter((p) => p.type === type || p.categorySlug === type);
+      list = list.filter((p) => {
+        const prod = p as Product & { subCategorySlug?: string; categorySlugs?: string[]; subCategorySlugs?: string[] };
+        return (
+          prod.type === type ||
+          prod.categorySlug === type ||
+          prod.subCategorySlug === type ||
+          (Array.isArray(prod.categorySlugs) && prod.categorySlugs.includes(type)) ||
+          (Array.isArray(prod.subCategorySlugs) && prod.subCategorySlugs.includes(type))
+        );
+      });
     }
     if (type && subtype) {
       const refined = list.filter((p) => {

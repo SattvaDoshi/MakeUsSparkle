@@ -33,6 +33,7 @@ interface OrderItem {
 
 interface Order {
   id: string;
+  orderNumber?: string;
   date: string;
   items: OrderItem[];
   amount: string;
@@ -537,6 +538,7 @@ type ShippingInfo = {
 
 type BackendOrder = {
   _id: string;
+  orderNumber?: string;
   items: Array<{
     product?: { _id?: string; name?: string; mainImage?: string } | string;
     sourceId?: string;
@@ -613,6 +615,7 @@ export default function ProfileSection() {
 
         setOrders((result.orders || []).map((order) => ({
           id: order._id,
+          orderNumber: order.orderNumber,
           date: order.createdAt
             ? new Date(order.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
             : 'Recently',
@@ -1063,7 +1066,7 @@ export default function ProfileSection() {
                   statusLower === 'cancelled' || statusLower === 'rto' ? { bg: '#fdecea', text: '#c62828', border: '#ef9a9a' } :
                   statusLower === 'manifested' ? { bg: '#fff3e0', text: '#e65100', border: '#ffcc80' } :
                   { bg: '#fdf6e3', text: '#7a5a0a', border: '#e8d48a' }; // placed / processing
-                const shortId = order.id.length > 8 ? order.id.slice(-8).toUpperCase() : order.id;
+                const shortId = order.orderNumber || (order.id.length > 8 ? order.id.slice(-8).toUpperCase() : order.id);
 
                 return (
                   <div key={order.id} className="pf-order">

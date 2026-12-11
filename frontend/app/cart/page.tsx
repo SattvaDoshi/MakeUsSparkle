@@ -247,6 +247,8 @@ export default function CartPage() {
 .cp-gift-msg-label { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:11.5px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:var(--ink); margin-bottom:9px; }
 .cp-gift-msg-opt { font-size:9.5px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:var(--forest); background:rgba(42,71,54,.08); padding:3px 8px; border-radius:999px; }
 .cp-gift-msg-count { font-size:11px; font-weight:500; color:var(--mist); text-align:right; margin-top:6px; }
+.cp-gift-msg-select { width:100%; padding:11px 14px; border:1px solid #dcdacf; border-radius:10px; font-family:inherit; font-size:13.5px; color:var(--ink); background:#fff; outline:none; margin-bottom:10px; }
+.cp-gift-msg-select:focus { border-color:var(--forest); }
 .cp-gift-msg { width:100%; padding:12px 14px; border:1px solid rgba(201,168,76,.45); border-left:3px solid #c9a84c; border-radius:10px; font-family:inherit; font-size:14px; color:var(--ink); background:#fff; outline:none; resize:none; height:78px; }
 .cp-gift-msg:focus { border-color:var(--forest); box-shadow:0 0 0 3px rgba(42,71,54,.1); }
 
@@ -779,6 +781,19 @@ export default function CartPage() {
 /* ─────────────────────────────────────────────────────────────────────────────
    GiftBoxSelector Component
 ───────────────────────────────────────────────────────────────────────────── */
+const GIFT_MESSAGE_TEMPLATES = [
+  { value: '', label: 'Choose a message template…' },
+  { value: "💐 Happy Mother's Day!", label: "💐 Happy Mother's Day" },
+  { value: '🎂 Happy Birthday!', label: '🎂 Happy Birthday' },
+  { value: "🙏 I'm Sorry", label: "🙏 I'm Sorry" },
+  { value: '🎉 Congratulations!', label: '🎉 Congratulations' },
+  { value: '🤍 Thank You!', label: '🤍 Thank You' },
+  { value: '❤️ I Love You', label: '❤️ I Love You' },
+  { value: '🌸 Get Well Soon!', label: '🌸 Get Well Soon' },
+  { value: '💍 Happy Anniversary!', label: '💍 Happy Anniversary' },
+  { value: '✨ Just Because', label: '✨ Just Because' },
+];
+
 function GiftBoxSelector({
   selectedGiftId,
   onSelect,
@@ -839,6 +854,18 @@ function GiftBoxSelector({
           <span>Add a Gift / Order Message</span>
           <span className="cp-gift-msg-opt">Optional</span>
         </div>
+        <select
+          className="cp-gift-msg-select"
+          aria-label="Choose a message template"
+          value={GIFT_MESSAGE_TEMPLATES.some((t) => t.value === giftMessage) ? giftMessage : ''}
+          onChange={(e) => {
+            if (e.target.value) onMessageChange(e.target.value);
+          }}
+        >
+          {GIFT_MESSAGE_TEMPLATES.map((opt) => (
+            <option key={opt.label} value={opt.value}>{opt.label}</option>
+          ))}
+        </select>
         <textarea
           className="cp-gift-msg"
           placeholder="Write a heartfelt note or order message (works with or without gift wrap)…"

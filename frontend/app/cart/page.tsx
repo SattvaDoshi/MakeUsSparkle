@@ -14,24 +14,11 @@ import { cdnImage } from '@/lib/cdn';
 import CartUpsell from '@/components/cart/CartUpsell';
 import CouponSheet from '@/components/cart/CouponSheet';
 import { fetchCatalogProducts, type CatalogProduct } from '@/lib/catalogApi';
+import Image from 'next/image';
+import { GIFT_OPTIONS } from '@/lib/giftOptions';
 
 // ─── Gift Box Options (Cart level) ──────────────────────────────────────────
-export const GIFT_OPTIONS = [
-  {
-    id: 'classic',
-    title: 'Classic Gift Wrap',
-    sub: 'Kraft paper & satin ribbon',
-    price: 25,
-    image: '/smallerBox.png',
-  },
-  {
-    id: 'luxury',
-    title: 'Luxury Gift Hamper',
-    sub: 'Ideal for 4+ products',
-    price: 250,
-    image: '/Biggerbox.jpg',
-  },
-];
+
 
 export default function CartPage() {
   const {
@@ -826,7 +813,14 @@ function GiftBoxSelector({
               aria-pressed={isSelected}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img className="cp-gift-card-img" src={opt.image} alt={opt.title} />
+              <Image
+  className="cp-gift-card-img"
+  src={opt.image}
+  alt={opt.title}
+  width={72}
+  height={72}
+  sizes="72px"
+/>
               <div className="cp-gift-card-body">
                 <div className="cp-gift-card-title">{opt.title}</div>
                 <div className="cp-gift-card-sub">{opt.sub}</div>

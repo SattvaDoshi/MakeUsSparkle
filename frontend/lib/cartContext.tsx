@@ -14,7 +14,7 @@ import { applyCouponToCart, fetchProductById } from '@/lib/catalogApi';
 import { getApiUrl } from '@/lib/api';
 import { usePathname } from 'next/navigation';
 import { trackAddToCart, trackRemoveFromCart, trackViewCart } from '@/lib/gtm';
-
+import { GIFT_OPTIONS } from '@/lib/giftOptions';
 // ─── Types ────────────────────────────────────────────────────────────────────
 export interface CartItem {
   id: string;
@@ -90,10 +90,7 @@ export interface CartItem {
   priceBreakdown?: string;
 }
 
-export const GIFT_OPTIONS = [
-  { id: 'classic', title: 'Classic Gift Wrap', sub: 'Kraft paper & satin ribbon', price: 25, image: '/smallerBox.png' },
-  { id: 'luxury', title: 'Luxury Gift Hamper', sub: 'Ideal for 4+ products', price: 250, image: '/Biggerbox.jpg' },
-];
+export { GIFT_OPTIONS };
 
 export interface CartState {
   items: CartItem[];

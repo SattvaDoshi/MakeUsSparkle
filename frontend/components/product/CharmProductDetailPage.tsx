@@ -730,51 +730,6 @@ function CustomisationPanel({ category, onChange, validationAttempt }: { categor
   );
 }
 
-/* ─── Gift Message Panel ─── */
-const PRESET_MESSAGES = [
-  { value: '', label: 'Choose a message template…' },
-  { value: 'happy_mothers_day', label: "💐 Happy Mother's Day" },
-  { value: 'happy_birthday', label: '🎂 Happy Birthday' },
-  { value: 'i_am_sorry', label: "🙏 I'm Sorry" },
-  { value: 'congratulations', label: '🎉 Congratulations' },
-  { value: 'thank_you', label: '🤍 Thank You' },
-  { value: 'i_love_you', label: '❤️ I Love You' },
-  { value: 'get_well_soon', label: '🌸 Get Well Soon' },
-  { value: 'happy_anniversary', label: '💍 Happy Anniversary' },
-  { value: 'just_because', label: '✨ Just Because' },
-];
-
-function GiftMessagePanel({ value, onChange }: { value: { preset: string; customMessage: string }; onChange: (v: { preset: string; customMessage: string }) => void }) {
-  return (
-    <div className="gift-msg-panel">
-      <div className="gift-msg-header">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ width: 16, height: 16, color: 'var(--gold)' }}>
-          <path d="M20 12v10H4V12" /><path d="M22 7H2v5h20V7z" /><path d="M12 22V7" /><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z" /><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z" />
-        </svg>
-        <span className="gift-msg-title">Add a Gift Message</span>
-        <span className="gift-msg-optional">Optional</span>
-      </div>
-      <div className="gift-msg-select-wrap">
-        <label className="gift-msg-label">Choose a message</label>
-        <div className="gift-msg-select-inner">
-          <select className="gift-msg-select" value={value.preset} onChange={e => onChange({ ...value, preset: e.target.value })}>
-            {PRESET_MESSAGES.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
-          </select>
-          <svg className="gift-msg-select-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="6 9 12 15 18 9" /></svg>
-        </div>
-      </div>
-      <div className="gift-msg-free-wrap">
-        <label className="gift-msg-label gift-msg-label--free">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ width: 13, height: 13, color: 'var(--olive-500)' }}><path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" /></svg>
-          Type your message
-        </label>
-        <textarea className="gift-msg-free-textarea" rows={3} maxLength={200} placeholder="Write a heartfelt note…" value={value.customMessage} onChange={e => onChange({ ...value, customMessage: e.target.value })} />
-        <p className="gift-msg-char-count">{value.customMessage.length} / 200 characters</p>
-      </div>
-    </div>
-  );
-}
-
 /* ══════════════════════════════════════════════════════
    MAIN PAGE
 ══════════════════════════════════════════════════════ */
@@ -818,7 +773,6 @@ export default function CharmProductDetailPage({ slug }: { slug: string }) {
   const [charmValidationAttempt, setCharmValidationAttempt] = useState(0);
   const [chainValidationAttempt, setChainValidationAttempt] = useState(0);
   const MAX_CUST_PHOTOS = 5;
-  const [giftMessage, setGiftMessage] = useState<{ preset: string; customMessage: string }>({ preset: '', customMessage: '' });
   const [selectedChain, setSelectedChain] = useState('');
   const [chainLength, setChainLength] = useState('');
   const [chainLightbox, setChainLightbox] = useState<ChainOption | null>(null);
@@ -989,7 +943,6 @@ export default function CharmProductDetailPage({ slug }: { slug: string }) {
       customNote: customData.wantCustom ? customData.globalNote : undefined,
       customImages: customData.wantCustom ? customData.uploads : undefined,
       customData: cleanChainLength ? { chainLength: cleanChainLength } : undefined,
-      giftMessage: giftMessage.customMessage || undefined,
       giftBox: giftBoxAdded || undefined,
       giftBoxDetails: giftBoxAdded ? {
         heading: product?.giftBox?.heading || 'Premium Gift Box',
@@ -1029,7 +982,7 @@ export default function CharmProductDetailPage({ slug }: { slug: string }) {
       charms: charmData.charms.filter(Boolean),
       charmCount: selectedCharmCount,
     };
-  }, [product, displayImg, currentColor, activeSize, category, customData, giftMessage, charmData, totalCharmPrice, totalCharmOriginalPrice, basePrice, perCharmPrice, selectedCharmCount, giftBoxAdded, selectedChain, chainOptions, chainPrice, charmsPrice, isBagCharm, chainLength]);
+  }, [product, displayImg, currentColor, activeSize, category, customData, charmData, totalCharmPrice, totalCharmOriginalPrice, basePrice, perCharmPrice, selectedCharmCount, giftBoxAdded, selectedChain, chainOptions, chainPrice, charmsPrice, isBagCharm, chainLength]);
 
   const handleAddToCart = useCallback(() => {
     if (!product) return;
@@ -1868,8 +1821,6 @@ export default function CharmProductDetailPage({ slug }: { slug: string }) {
             )}
 
             <CompleteTheLookStrip items={product?.crossProducts} />
-            <div className="pdp-divider" />
-            <GiftMessagePanel value={giftMessage} onChange={setGiftMessage} />
             <div className="pdp-divider" />
 
             {/* CTA */}

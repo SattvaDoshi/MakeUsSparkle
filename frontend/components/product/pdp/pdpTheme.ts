@@ -95,21 +95,23 @@ export const PDP_THEME_CSS = `
         @media (max-width:639px){.ctl-card{flex:0 0 150px}.ctl-arrows{display:none}}
 
         /* ── Accordion + delivery redesign ── */
-        .acc-wrap-card, .pdp-info .acc-item{background:#fff}
-        .pdp-info .acc-item{border:1px solid #ecebe4;border-radius:14px;margin-bottom:10px;overflow:hidden;transition:border-color .2s,box-shadow .2s}
-        @media(hover:hover){.pdp-info .acc-item:hover{border-color:#dcdacf}}
-        .pdp-info .acc-item--open{border-color:#cfd8cf;box-shadow:0 6px 22px rgba(26,26,20,.05)}
+        .acc-wrap-card, .pdp-info .acc-item{background:transparent}
+        .pdp-info .pdp-accordion{background:#ffffff;border:1px solid #e6e0cc;border-radius:18px;overflow:hidden;box-shadow:0 6px 22px rgba(42,71,54,.05)}
+        .pdp-info .acc-item{border:0;border-bottom:1px solid rgba(201,168,76,.24);border-radius:0;margin-bottom:0;overflow:hidden;transition:background .2s}
+        .pdp-info .acc-item:last-child{border-bottom:0}
+        @media(hover:hover){.pdp-info .acc-item:hover{border-color:rgba(201,168,76,.24)}}
+        .pdp-info .acc-item--open{background:#ffffff;box-shadow:inset 3px 0 0 #2a4736}
         .pdp-info .acc-head{padding:14px 16px;border-radius:0}
-        @media(hover:hover){.pdp-info .acc-head:hover{background:#fafaf6}}
+        @media(hover:hover){.pdp-info .acc-head:hover{background:rgba(255,255,255,.6)}}
         .pdp-info .acc-head:focus-visible{outline:2px solid #2a4736;outline-offset:-2px}
-        .pdp-info .acc-head-left{font-size:15px;font-weight:500}
-        .pdp-info .acc-emoji{width:36px;height:36px;background:#f1f5f1}
+        .pdp-info .acc-head-left{font-size:14.5px;font-weight:500}
+        .pdp-info .acc-emoji{width:34px;height:34px;background:#dcece0}
         .pdp-info .acc-item--open .acc-emoji{background:#2a4736;color:#fff}
-        .pdp-info .acc-chevron{width:28px;height:28px;border-radius:50%;background:#f4f3ee;color:#1a1a14;display:flex;align-items:center;justify-content:center;transform:none!important;transition:background .2s,color .2s}
-        .pdp-info .acc-item--open .acc-chevron{background:#1a1a14;color:#fff}
+        .pdp-info .acc-chevron{width:26px;height:26px;border-radius:50%;background:rgba(42,71,54,.1);color:#2a4736;display:flex;align-items:center;justify-content:center;transform:none!important;transition:background .2s,color .2s}
+        .pdp-info .acc-item--open .acc-chevron{background:#2a4736;color:#fff}
         .pdp-info .acc-v{transition:opacity .25s,transform .25s;transform-origin:center}
         .pdp-info .acc-item--open .acc-v{opacity:0;transform:scaleY(0)}
-        .pdp-info .acc-body{padding:2px 18px 20px 66px;border-top:0}
+        .pdp-info .acc-body{padding:2px 18px 18px 60px;border-top:0}
         .dlv{margin-top:22px}
         .dlv-title{margin:0 0 12px;font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:600;color:#1a1a14}
         .dlv-table{border:1px solid #ecebe4;border-radius:14px;overflow:hidden;background:#fff}
@@ -175,40 +177,43 @@ export const PDP_THEME_CSS = `
           .pdp-size-btn{min-width:0;height:auto;padding:6px 12px;font-size:10.5px;letter-spacing:.04em}
         }
 
-        /* ── Info section: soft colour accents (cream cards, tinted icons) ── */
-        .pdp-info .acc-item{background:#fdfbf5;border-color:#ece5cf}
-        @media(hover:hover){.pdp-info .acc-item:hover{border-color:#ddd0a4}}
-        .pdp-info .acc-item--open{background:#fffdf6;border-color:#d9c27a;box-shadow:0 6px 22px rgba(154,122,46,.10)}
-        .pdp-info .acc-item:nth-of-type(4n+1) .acc-emoji{background:#e4efe7;color:#2a4736}
-        .pdp-info .acc-item:nth-of-type(4n+2) .acc-emoji{background:#f7edcc;color:#8a6a1c}
-        .pdp-info .acc-item:nth-of-type(4n+3) .acc-emoji{background:#f6e3df;color:#9a4a42}
-        .pdp-info .acc-item:nth-of-type(4n+4) .acc-emoji{background:#e8e4f3;color:#5a4a8c}
+        /* ── Info section: rich botanical & champagne-gold accents ── */
+        .pdp-info .acc-item{background:transparent;border-color:rgba(201,168,76,.24)}
+        @media(hover:hover){.pdp-info .acc-item:hover{border-color:rgba(201,168,76,.24)}}
+        .pdp-info .acc-item--open{background:#ffffff;box-shadow:inset 3px 0 0 #2a4736}
+        .pdp-info .acc-item:nth-of-type(odd) .acc-emoji{background:#dcece0;color:#22422f}
+        .pdp-info .acc-item:nth-of-type(even) .acc-emoji{background:#f8ebd0;color:#8b6514}
         .pdp-info .acc-item--open .acc-emoji{background:#2a4736;color:#fff}
-        .pdp-info .acc-chevron{background:#e4efe7;color:#2a4736}
+        .pdp-info .acc-chevron{background:rgba(42,71,54,.1);color:#2a4736}
         .pdp-info .acc-item--open .acc-chevron{background:#2a4736;color:#fff}
-        @media(hover:hover){.pdp-info .acc-head:hover{background:#faf6e8}}
+        @media(hover:hover){.pdp-info .acc-head:hover{background:rgba(255,255,255,.6)}}
         .dlv-table{background:#fdfbf5;border-color:#ece5cf}
         .dlv-row{border-top-color:#ece5cf}
         .dlv-head{background:#f6f0dc;color:#8a6a1c}
-        .dlv-row:nth-of-type(2) .est-ico{background:#e4efe7;color:#2a4736}
-        .dlv-row:nth-of-type(3) .est-ico{background:#f7edcc;color:#8a6a1c}
-        .dlv-free{background:#e4efe7;border:1px solid #cfe0d3}
+        .dlv-row:nth-of-type(2){background:linear-gradient(180deg,#eff6ee 0%,#ffffff 100%);border-color:#c9dec7}
+        .dlv-row:nth-of-type(2) .est-ico{background:#dce9da;color:#22422f}
+        .dlv-row:nth-of-type(2) .dlv-rate{background:#dce9da;color:#22422f}
+        .dlv-row:nth-of-type(3){background:linear-gradient(180deg,#fcf3de 0%,#ffffff 100%);border-color:#ebd7a4}
+        .dlv-row:nth-of-type(3) .est-ico{background:#f5e4bc;color:#845e10}
+        .dlv-row:nth-of-type(3) .dlv-rate{background:#f5e4bc;color:#7c580e}
+        .dlv-free{background:linear-gradient(135deg,#213b2c 0%,#2f523e 100%);border:1px solid #213b2c;border-radius:14px;color:#ffffff;font-weight:500;box-shadow:0 6px 18px rgba(33,59,44,.16)}
+        .dlv-free svg{color:#f0d48a!important}
+        .dlv-free strong{color:#f4dc98;font-weight:700}
         @media(max-width:639px){
-          .pdp-info .acc-head{padding:11px 12px}
+          .pdp-info .acc-head{padding:12px 14px}
           .pdp-info .acc-emoji{width:30px;height:30px;font-size:14px}
           .pdp-info .acc-head-left{font-size:14px;gap:10px}
           .pdp-info .acc-chevron{width:24px;height:24px}
-          .pdp-info .acc-item{margin-bottom:8px}
-          .dlv{margin-top:16px}
-          .dlv-title{font-size:20px;margin-bottom:10px}
-          .dlv-title{font-size:19px;margin-bottom:8px}
+          .pdp-info .acc-item{margin-bottom:0}
+          .dlv{margin-top:18px}
+          .dlv-title{font-size:19px;margin-bottom:10px}
           /* delivery: keep the table side by side, just tighter */
           .dlv-row{grid-template-columns:1.2fr 1fr 1fr .62fr;gap:6px;padding:9px 10px;font-size:12px}
           .dlv-head{padding:8px 10px;font-size:8.5px;letter-spacing:.05em;line-height:1.2}
           .dlv-name{gap:6px;font-size:12px}
           .dlv-name .est-ico{width:22px;height:22px;font-size:12px}
           .dlv-cell{font-size:12px;color:#4a4a40}
-          .dlv-free{margin-top:8px;padding:9px 11px;font-size:12px;gap:8px}
+          .dlv-free{margin-top:10px;padding:10px 12px;font-size:12px;gap:8px}
           /* trust badges: three across, icon over text */
           .pdp-info .pdp-trust{grid-template-columns:repeat(3,1fr);gap:0;overflow:hidden;margin-top:16px}
           .pdp-info .pdp-trust-item{display:flex;flex-direction:column;align-items:center;text-align:center;gap:3px;min-width:0;padding:10px 4px;border-radius:0;border:0;border-right:1px solid #ecebe4}
@@ -220,22 +225,22 @@ export const PDP_THEME_CSS = `
 
         /* Estimated delivery: Standard and Express as two cards side by side (all screen sizes) */
         .dlv-table{display:grid;grid-template-columns:1fr 1fr;gap:10px;border:0;background:transparent;border-radius:0;overflow:visible}
-        .dlv-row{display:grid;grid-template-columns:1fr auto;grid-template-areas:"name rate" "metro metro" "rest rest";align-items:center;gap:4px 8px;padding:12px;border:1px solid #ece5cf;border-radius:14px;background:#fdfbf5;font-size:13px}
-        .dlv-row:first-child{border-top:1px solid #ece5cf}
+        .dlv-row{display:grid;grid-template-columns:1fr auto;grid-template-areas:"name rate" "metro metro" "rest rest";align-items:center;gap:5px 8px;padding:13px 14px;border:1px solid rgba(201,168,76,.32);border-radius:16px;background:linear-gradient(180deg,#fdfbf5 0%,#ffffff 100%);box-shadow:0 4px 14px rgba(26,38,12,.04);font-size:13px}
+        .dlv-row:first-child{border-top:1px solid rgba(201,168,76,.32)}
         .dlv-row.dlv-head{display:none}
-        .dlv-name{grid-area:name;gap:8px;font-size:14px;min-width:0}
-        .dlv-name .est-ico{width:26px;height:26px;font-size:13px}
-        .dlv-rate{grid-area:rate;font-size:14px}
-        .dlv-cell{display:flex;justify-content:space-between;align-items:baseline;gap:6px;font-size:13px;color:#1a1a14;font-weight:500}
+        .dlv-name{grid-area:name;gap:8px;font-size:14px;font-weight:600;color:#1a260c;min-width:0}
+        .dlv-name .est-ico{width:28px;height:28px;font-size:13px}
+        .dlv-rate{grid-area:rate;font-size:13px;font-weight:700;color:#2a4736;background:rgba(42,71,54,.08);padding:3px 9px;border-radius:999px}
+        .dlv-cell{display:flex;justify-content:space-between;align-items:baseline;gap:6px;font-size:12.5px;color:#1a1a14;font-weight:600}
         .dlv-cell::before{content:attr(data-l);font-size:11px;font-weight:400;color:#6f6f64;letter-spacing:.01em}
-        .dlv-cell[data-l="Metro cities"]{grid-area:metro;margin-top:6px;padding-top:8px;border-top:1px dashed #e6dcb8}
+        .dlv-cell[data-l="Metro cities"]{grid-area:metro;margin-top:6px;padding-top:9px;border-top:1px dashed #e2d8b4}
         .dlv-cell[data-l="Rest of India"]{grid-area:rest}
         @media (max-width:480px){
           .dlv-table{gap:8px}
-          .dlv-row{padding:10px}
+          .dlv-row{padding:11px}
           .dlv-name{font-size:13px;gap:6px}
-          .dlv-name .est-ico{width:22px;height:22px;font-size:12px}
-          .dlv-rate{font-size:13px}
+          .dlv-name .est-ico{width:24px;height:24px;font-size:12px}
+          .dlv-rate{font-size:12px;padding:2px 8px}
           .dlv-cell{font-size:12px;flex-wrap:wrap;gap:0 6px}
           .dlv-cell::before{font-size:10.5px}
         }

@@ -362,6 +362,7 @@ function ga4Item(p: AnyProduct, index: number) {
   const mrp = num(b.mrp) ?? paid;
   return clean({
     item_id: b.sku,
+    variant_id: b.variant_id || b.sku,
     item_name: b.product_name,
     item_brand: GA4_BRAND,
     item_category: b.category,
@@ -386,9 +387,9 @@ function ga4Body(o: DLOrder) {
   };
 }
 
-function pushGa4(event: string, ecommerce: DLObject) {
-  push({ ecommerce: null }); // GA4: clear the previous ecommerce object first
-  push({ event, ecommerce });
+function pushGa4(event: string, eventModel: DLObject) {
+  push({ eventModel: null }); // clear the previous eventModel object first
+  push({ event, eventModel });
 }
 
 export function trackBeginCheckout(o: DLOrder) {

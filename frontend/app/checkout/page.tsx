@@ -8,7 +8,7 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import { useCartStockIssues } from '@/lib/useCartStockIssues';
 import { useSheetSwipe, SHEET_GRAB_CSS } from '@/lib/useSheetSwipe';
 import Link from 'next/link';
-import { useCart, GIFT_OPTIONS } from '@/lib/cartContext';
+import { getCartSessionId, useCart, GIFT_OPTIONS } from '@/lib/cartContext';
 import { useAuth, type AuthUser } from '@/lib/authContext';
 import ExitIntent from '@/components/cart/ExitIntent';
 import { apiRequest } from '@/lib/api';
@@ -446,6 +446,7 @@ export default function CheckoutPage() {
         billingAddress,
         isGift, selectedGiftId, giftMessage: state.giftMessage,
         rewardPointsRedeemed: actualRedeemedPoints,
+        cartSessionId: getCartSessionId() || undefined,
       };
       if (selectedMethod === 'ONLINE' || selectedMethod === 'PARTIAL_COD') {
         const scriptLoaded = await loadRazorpayScript();
@@ -495,6 +496,7 @@ export default function CheckoutPage() {
                   razorpay_order_id: response.razorpay_order_id,
                   razorpay_payment_id: response.razorpay_payment_id,
                   razorpay_signature: response.razorpay_signature,
+                  cartSessionId: getCartSessionId() || undefined,
                 }),
               });
               if (verifyRes?.state === 'paid') {

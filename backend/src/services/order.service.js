@@ -8,6 +8,7 @@ import Offer from "../models/offer.model.js";
 import Coupon from "../models/coupon.model.js";
 import inventoryService from "./inventory.service.js";
 import affiliateService from "./affiliate.service.js";
+import abandonedService from "./abandoned.service.js";
 import { priceOrder } from "./pricing.service.js";
 
 class OrderService {
@@ -159,6 +160,10 @@ class OrderService {
 
 			// Deduct inventory for all items in the order
 			await inventoryService.deductOrderInventory(order);
+
+			abandonedService.clearOnPurchase({ userId, sessionId: orderData.cartSessionId }).catch((err) => {
+				console.warn("Failed to clear abandoned cart after COD order:", err?.message || err);
+			});
 
 			if (priced.appliedOffers.length > 0) {
 				const offerIds = priced.appliedOffers.map((o) => o.id);

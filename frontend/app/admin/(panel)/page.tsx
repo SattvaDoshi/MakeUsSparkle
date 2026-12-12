@@ -25,6 +25,7 @@ import AdminFounderTab from "./_components/tabs/AdminFounderTab";
 import AdminFaqTab from "./_components/tabs/AdminFaqTab";
 import AdminCombosTab from "./_components/tabs/AdminCombosTab";
 import AdminExitSurveysTab from "./_components/tabs/AdminExitSurveysTab";
+import AdminAbandonedCartsTab, { type AdminAbandonedCart } from "./_components/tabs/AdminAbandonedCartsTab";
 import AdminShippingTab from "./_components/tabs/AdminShippingTab";
 import AdminAffiliatesTab, {
 	type AffiliateUserSummary,
@@ -288,7 +289,7 @@ type PagedResponse<T, K extends string> = {
 	};
 } & Record<K, T[]>;
 
-type TabKey = "home" | "products" | "categories" | "homeSections" | "users" | "orders" | "payments" | "coupons" | "affiliate" | "banners" | "reviews" | "charms" | "combos" | "surveys" | "shipping" | "watchBuy" | "founder" | "faq";
+type TabKey = "home" | "products" | "categories" | "homeSections" | "users" | "orders" | "abandoned" | "payments" | "coupons" | "affiliate" | "banners" | "reviews" | "charms" | "combos" | "surveys" | "shipping" | "watchBuy" | "founder" | "faq";
 const tabs: Array<{ key: TabKey; label: string }> = [
 	{ key: "home", label: "Home" },
 	{ key: "products", label: "Products" },
@@ -300,6 +301,7 @@ const tabs: Array<{ key: TabKey; label: string }> = [
 	{ key: "combos", label: "Combos" },
 	{ key: "users", label: "Users" },
 	{ key: "orders", label: "Orders" },
+	{ key: "abandoned", label: "Abandoned Carts" },
 	{ key: "payments", label: "Payments" },
 	{ key: "coupons", label: "Offers & Coupons" },
 	{ key: "affiliate", label: "Affiliate & Partners" },
@@ -519,6 +521,7 @@ export default function AdminDashboardPage() {
 	const [users, setUsers] = useState<AdminUser[]>([]);
 	const [products, setProducts] = useState<AdminProduct[]>([]);
 	const [orders, setOrders] = useState<AdminOrder[]>([]);
+	const [abandonedCarts, setAbandonedCarts] = useState<AdminAbandonedCart[]>([]);
 	const [payments, setPayments] = useState<AdminOrder[]>([]);
 	const [offers, setOffers] = useState<AdminOffer[]>([]);
 	const [coupons, setCoupons] = useState<AdminCoupon[]>([]);
@@ -643,6 +646,11 @@ export default function AdminDashboardPage() {
 	const loadOrders = useCallback(async () => {
 		const ordersResult = await apiRequest<PagedResponse<AdminOrder, "orders">>("/admin/orders?limit=50");
 		setOrders(ordersResult.orders);
+	}, []);
+
+	const loadAbandonedCarts = useCallback(async () => {
+		const res = await apiRequest<{ success: boolean; abandoned: AdminAbandonedCart[] }>("/abandoned/admin");
+		setAbandonedCarts(res.abandoned || []);
 	}, []);
 
 	const loadPayments = useCallback(async () => {
@@ -787,6 +795,7 @@ export default function AdminDashboardPage() {
 			if (tab === "users") await loadUsers();
 			if (tab === "products") await loadProducts();
 			if (tab === "orders") await loadOrders();
+			if (tab === "abandoned") await loadAbandonedCarts();
 			if (tab === "payments") await loadPayments();
 			if (tab === "coupons") {
 				await Promise.all([
@@ -1642,6 +1651,48 @@ export default function AdminDashboardPage() {
 		onRefresh={loadAffiliatesData}
 	/>;
 		if (activeTab === "surveys") return <AdminExitSurveysTab surveys={surveys} />;
+		if (activeTab === "abandoned") {
+			return (
+				<AdminAbandonedCartsTab
+					abandonedCarts={abandonedCarts}
+					onRefresh={() => void loadAbandonedCarts()}
+					onConvertToOrder={async (id, payload) => {
+						let createdResult: {
+							orderId?: string;
+							paymentLink?: string | null;
+							customerPhone?: string;
+							customerName?: string;
+							totalAmount?: number;
+						} | null = null;
+						await runAction(async () => {
+							const res = await apiRequest<{
+								success: boolean;
+								order?: { _id?: string; totalAmount?: number };
+								paymentLink?: string | null;
+							}>(`/abandoned/admin/${id}/convert`, {
+								method: "POST",
+								body: JSON.stringify(payload),
+							});
+							createdResult = {
+								orderId: res.order?._id,
+								paymentLink: res.paymentLink,
+								customerPhone: payload.customerPhone,
+								customerName: payload.customerName,
+								totalAmount: res.order?.totalAmount,
+							};
+							await Promise.all([loadAbandonedCarts(), loadOrders()]);
+						}, "Draft order created");
+						return createdResult;
+					}}
+					onDelete={(id) => {
+						void runAction(async () => {
+							await apiRequest(`/abandoned/admin/${id}`, { method: "DELETE" });
+							await loadAbandonedCarts();
+						}, "Abandoned cart removed");
+					}}
+				/>
+			);
+		}
 		if (activeTab === "shipping") return <AdminShippingTab />;
 		return <AdminReviewsTab reviews={reviews} editingReview={editingReview} onChangeEditingReview={setEditingReview} onSubmit={handleUpdateReview} onEdit={(entry) => setEditingReview({ productId: entry.productId, reviewId: entry.reviewId, rating: String(entry.rating || 5), comment: entry.comment || "" })} onDelete={handleDeleteReview} />;
 	};

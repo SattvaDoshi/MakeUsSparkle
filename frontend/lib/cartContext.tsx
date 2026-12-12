@@ -11,7 +11,8 @@ import {
   useRef,
 } from 'react';
 import { applyCouponToCart, fetchProductById } from '@/lib/catalogApi';
-import { getApiUrl } from '@/lib/api';
+import { apiRequest, getApiUrl } from '@/lib/api';
+import { useAuth } from '@/lib/authContext';
 import { usePathname } from 'next/navigation';
 import { trackAddToCart, trackRemoveFromCart, trackViewCart } from '@/lib/gtm';
 
@@ -346,6 +347,23 @@ const CartContext = createContext<CartContextValue | null>(null);
 
 // ─── Provider ─────────────────────────────────────────────────────────────────
 const STORAGE_KEY = 'maison_cart_v1';
+const CART_SESSION_KEY = 'mus_cart_session_id';
+
+export function getCartSessionId(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    let id = localStorage.getItem(CART_SESSION_KEY);
+    if (!id) {
+      id = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      localStorage.setItem(CART_SESSION_KEY, id);
+    }
+    return id;
+  } catch {
+    return '';
+  }
+}
 
 /** The cart lives in the browser, so never trust its shape: drop malformed lines, clamp quantities. */
 function readCart(raw: string | null): CartState | null {
@@ -368,6 +386,7 @@ function readCart(raw: string | null): CartState | null {
 }
 
 export function CartProvider({ children }: { children: ReactNode }) {
+  const { isAuthenticated, user } = useAuth();
   const [state, dispatch] = useReducer(reducer, INITIAL);
   const pathname = usePathname();
   const [hydrated, setHydrated] = useState(false);
@@ -415,6 +434,52 @@ export function CartProvider({ children }: { children: ReactNode }) {
   // Latest items, so removeItem can report which line went without changing identity on every cart update.
   const itemsRef = useRef(state.items);
   useEffect(() => { itemsRef.current = state.items; }, [state.items]);
+
+  // Sync cart contents to backend abandoned-cart tracker (only when cart has items, or just became empty)
+  const hadItemsRef = useRef(false);
+  useEffect(() => {
+    if (!hydrated) return;
+    const hasItems = state.items.length > 0;
+    if (!hasItems && !hadItemsRef.current) return;
+    hadItemsRef.current = hasItems;
+
+    const timer = setTimeout(() => {
+      const sessionId = getCartSessionId();
+      if (!sessionId) return;
+      const cartTotal = state.items.reduce((sum, i) => sum + i.price * i.qty, 0);
+      const itemCount = state.items.reduce((sum, i) => sum + i.qty, 0);
+      apiRequest('/abandoned/sync', {
+        method: 'POST',
+        body: JSON.stringify({
+          sessionId,
+          items: state.items.map((i) => ({
+            productId: i.sourceId || String(i.id),
+            name: i.name,
+            image: i.image,
+            price: i.price,
+            quantity: i.qty,
+            color: i.color,
+            size: i.size,
+            chain: i.chain,
+            chainLabel: i.chainLabel,
+            customNote: i.customNote,
+            customData: i.customData,
+            selectedCharms: i.selectedCharms,
+            giftBox: i.giftBox,
+            giftBoxDetails: i.giftBoxDetails,
+            giftMessage: i.giftMessage,
+          })),
+          cartTotal,
+          itemCount,
+          isGift: state.isGift,
+          selectedGiftId: state.selectedGiftId,
+          giftMessage: state.giftMessage,
+        }),
+      }).catch(() => {});
+    }, 1200);
+
+    return () => clearTimeout(timer);
+  }, [state.items, state.giftMessage, state.isGift, state.selectedGiftId, hydrated, isAuthenticated, user?._id]);
 
 const addItem = useCallback(
   (item: Omit<CartItem, 'qty'>, openDrawer = true) => {

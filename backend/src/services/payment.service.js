@@ -4,6 +4,7 @@ import Order from "../models/order.model.js";
 import User from "../models/user.model.js";
 import { normalizeOrderItem, resolveProductId } from "./orderItemSelection.service.js";
 import affiliateService from "./affiliate.service.js";
+import abandonedService from "./abandoned.service.js";
 import inventoryService from "./inventory.service.js";
 import Coupon from "../models/coupon.model.js";
 import { priceOrder } from "./pricing.service.js";
@@ -189,6 +190,9 @@ class PaymentService {
 					transactionId: razorpay_payment_id,
 					signature: razorpay_signature,
 					paidPaise: Number(rzpPayment.amount),
+				});
+				abandonedService.clearOnPurchase({ userId, sessionId: paymentData.cartSessionId }).catch((err) => {
+					console.warn("Failed to clear abandoned cart after Razorpay verify:", err?.message || err);
 				});
 				return { success: true, state: "paid", message: "Payment verified successfully", order };
 			}

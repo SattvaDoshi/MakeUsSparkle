@@ -31,6 +31,28 @@ export function requireAuth(req, res, next) {
 	return undefined;
 }
 
+export function optionalAuth(req, _res, next) {
+	const authHeader = req.headers.authorization || "";
+	const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : null;
+	if (!token) return next();
+
+	try {
+		const payload = jwt.verify(token, getJwtSecret());
+		const userId = payload.sub || payload.id || payload._id || payload.userId;
+		if (userId) {
+			req.user = {
+				_id: String(userId),
+				id: String(userId),
+				role: payload.role,
+				email: payload.email,
+			};
+		}
+	} catch {
+		// Ignore invalid/expired token for optional auth
+	}
+	next();
+}
+
 export function requireAdmin(req, res, next) {
 	const role = req.user?.role;
 

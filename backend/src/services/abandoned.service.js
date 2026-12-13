@@ -87,10 +87,22 @@ class AbandonedCartService {
 		if (filters.userId) query.user = filters.userId;
 		if (filters.status) query.status = filters.status;
 
-		const abandoned = await AbandonedCart.find(query)
+		let abandoned = await AbandonedCart.find(query)
 			.populate("user", "name email phone")
+			.populate("draftOrderId", "paymentStatus")
 			.sort({ lastActivityAt: -1, updatedAt: -1 })
 			.lean();
+
+		// Auto-remove carts whose draft Razorpay Payment Link order has already been paid
+		const paidIds = abandoned
+			.filter((c) => c.draftOrderId && (c.draftOrderId.paymentStatus === "paid" || c.draftOrderId.paymentStatus === "partial_paid"))
+			.map((c) => c._id);
+		if (paidIds.length > 0) {
+			await AbandonedCart.deleteMany({ _id: { $in: paidIds } });
+			const paidSet = new Set(paidIds.map(String));
+			abandoned = abandoned.filter((c) => !paidSet.has(String(c._id)));
+		}
+
 		return { success: true, abandoned };
 	}
 
@@ -164,11 +176,15 @@ class AbandonedCartService {
 				notify: { sms: false, email: false },
 			});
 			paymentLink = link?.short_url || null;
+			abandoned.status = "payment_link_sent";
+			abandoned.paymentLink = paymentLink || "";
+			abandoned.draftOrderId = order._id;
+			await abandoned.save();
 		} else {
 			await inventoryService.deductOrderInventory(order);
+			await AbandonedCart.findByIdAndDelete(abandoned._id);
 		}
 
-		await AbandonedCart.findByIdAndDelete(abandoned._id);
 		return { success: true, order, paymentLink };
 	}
 

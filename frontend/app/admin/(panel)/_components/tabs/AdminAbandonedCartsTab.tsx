@@ -30,7 +30,9 @@ export type AdminAbandonedCart = {
 	isGift?: boolean;
 	selectedGiftId?: string | null;
 	giftMessage?: string;
-	status: "active" | "recovery_email_sent" | "recovered";
+	status: "active" | "recovery_email_sent" | "payment_link_sent" | "recovered";
+	paymentLink?: string;
+	draftOrderId?: string | { _id?: string; paymentStatus?: string } | null;
 	lastActivityAt?: string;
 	updatedAt?: string;
 };
@@ -302,14 +304,41 @@ export default function AdminAbandonedCartsTab({
 									</td>
 									<td>
 										<div className="admin-inline-actions" style={{ flexWrap: "wrap" }}>
-											<button
-												type="button"
-												className="admin-btn"
-												onClick={() => openDraftModal(cart)}
-											>
-												Create Order / Link
-											</button>
-											{waPhone && (
+											{cart.paymentLink ? (
+												<>
+													<span style={{ fontSize: 11, fontWeight: 700, background: "#eef4ea", color: "#1f3d16", padding: "3px 8px", borderRadius: 999 }}>
+														Link Sent
+													</span>
+													<button
+														type="button"
+														className="admin-btn"
+														onClick={() => void navigator.clipboard.writeText(cart.paymentLink || "")}
+													>
+														Copy Link
+													</button>
+													{waPhone && (
+														<a
+															className="admin-btn"
+															href={`https://wa.me/${waPhone}?text=${encodeURIComponent(
+																`Hi ${cart.user?.name || "there"}! Here is your Make You Sparkle payment link for ₹${cart.cartTotal}: ${cart.paymentLink}`
+															)}`}
+															target="_blank"
+															rel="noopener noreferrer"
+														>
+															Send Link
+														</a>
+													)}
+												</>
+											) : (
+												<button
+													type="button"
+													className="admin-btn"
+													onClick={() => openDraftModal(cart)}
+												>
+													Create Order / Link
+												</button>
+											)}
+											{!cart.paymentLink && waPhone && (
 												<a
 													className="admin-btn"
 													href={`https://wa.me/${waPhone}?text=${waText}`}

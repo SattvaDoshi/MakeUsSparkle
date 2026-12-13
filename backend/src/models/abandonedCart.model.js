@@ -33,9 +33,11 @@ const abandonedSchema = new mongoose.Schema(
 		giftMessage: { type: String, default: "" },
 		status: {
 			type: String,
-			enum: ["active", "recovery_email_sent", "recovered"],
+			enum: ["active", "recovery_email_sent", "payment_link_sent", "recovered"],
 			default: "active",
 		},
+		paymentLink: { type: String, default: "" },
+		draftOrderId: { type: mongoose.Schema.Types.ObjectId, ref: "Order", default: null },
 		lastActivityAt: { type: Date, default: Date.now, index: true },
 	},
 	{ timestamps: true }

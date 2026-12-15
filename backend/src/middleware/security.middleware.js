@@ -34,7 +34,7 @@ export function rejectOperatorQuery(req, res, next) {
  */
 export function rejectOperatorBody(req, res, next) {
 	const bad = (v, depth = 0) => {
-		if (depth > 8) return true;
+		if (depth > 20) return true;
 		if (Array.isArray(v)) return v.some((x) => bad(x, depth + 1));
 		if (v && typeof v === "object") {
 			return Object.keys(v).some((k) => k.startsWith("$") || k.includes(".") || bad(v[k], depth + 1));

@@ -13,7 +13,7 @@ class EmailService {
 		return this.transporter;
 	}
 
-	async sendWelcomeEmail(userEmail, userName, verificationLink, couponCode, discountValue = 10) {
+	async sendWelcomeEmail(userEmail, userName, verificationLink, couponCode, discountValue = 5) {
 		try {
 			const template = emailTemplates.welcomeEmail(userName, verificationLink, couponCode, discountValue);
 			await this.getTransporter().sendMail({

@@ -375,10 +375,10 @@ class CouponService {
 
 			const coupon = await Coupon.create({
 				code: this.generateWelcomeCouponCode(),
-				name: "Welcome 10% Off",
+				name: "Welcome 5% Off",
 				description: "One-time welcome coupon for a new signup",
 				discountType: "percentage",
-				discountValue: 10,
+				discountValue: 5,
 				maxDiscount: 500,
 				expiryDate,
 				isActive: true,

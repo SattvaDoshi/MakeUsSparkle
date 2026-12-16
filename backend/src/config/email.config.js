@@ -15,8 +15,8 @@ export const createEmailTransporter = () => {
 
 // Email templates
 export const emailTemplates = {
-	welcomeEmail: (userName, verificationLink, couponCode, discountValue = 10) => ({
-		subject: "Welcome to MakeUsSparkle! Your 10% coupon is here",
+	welcomeEmail: (userName, verificationLink, couponCode, discountValue = 5) => ({
+		subject: `Welcome to MakeUsSparkle! Your ${discountValue}% coupon is here`,
 		html: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
         <h2>Welcome to MakeUsSparkle, ${userName}!</h2>

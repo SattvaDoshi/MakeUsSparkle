@@ -827,7 +827,7 @@ export default function AdminDashboardPage() {
 		} finally {
 			setLoading(false);
 		}
-	}, [loadBanners, loadMainBanners, loadHomeContent, loadCoupons, loadOffers, loadHome, loadOrders, loadPayments, loadProducts, loadReviews, loadUsers, loadCharms, loadCategories, loadSubCategories, loadStyles, loadGenders, loadNewArrivals, loadCombos, loadSurveys, loadOpenSection, loadAffiliatesData]);
+	}, [loadBanners, loadMainBanners, loadHomeContent, loadCoupons, loadOffers, loadHome, loadOrders, loadAbandonedCarts, loadPayments, loadProducts, loadReviews, loadUsers, loadCharms, loadCategories, loadSubCategories, loadStyles, loadGenders, loadNewArrivals, loadCombos, loadSurveys, loadOpenSection, loadAffiliatesData]);
 
 	useEffect(() => {
 		void loadActiveTab(activeTab);

@@ -389,6 +389,8 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .admin-main {
+  min-width: 0;
+  max-width: 100%;
   border-radius: 1rem;
   background: rgba(249, 249, 242, 0.74);
   border: 1px solid rgba(74, 92, 34, 0.15);
@@ -397,6 +399,7 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .admin-content {
+  min-width: 0;
   display: grid;
   gap: 0.9rem;
 }
@@ -409,6 +412,7 @@ h1, h2, h3, h4, h5, h6 {
   place-items: center;
   z-index: 1000;
   padding: 1rem;
+  overflow-y: auto;
 }
 
 .admin-modal {
@@ -561,6 +565,8 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .admin-panel {
+  min-width: 0;
+  max-width: 100%;
   background: rgba(255, 255, 255, 0.92);
   border: 1px solid rgba(74, 92, 34, 0.15);
   border-radius: 0.9rem;
@@ -617,7 +623,10 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .admin-table-wrap {
+  width: 100%;
+  max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .admin-table {

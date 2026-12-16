@@ -431,6 +431,7 @@ export default function CheckoutPage() {
             size: item.size,
             chain: item.chain || undefined,
             chainLabel: item.chainLabel || undefined,
+            chainImage: item.chainImage || undefined,
             sku: item.sku,
             customNote: combinedNote || undefined,
             customImages: combinedImages.length ? combinedImages : undefined,

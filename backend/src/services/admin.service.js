@@ -18,23 +18,91 @@ const VALID_REVENUE_MATCH = {
 class AdminService {
 	async getDashboardStats() {
 		try {
-			const [usersCount, ordersCount, productsCount, totalRevenue] = await Promise.all([
+			const now = new Date();
+			const istOffsetMs = 330 * 60 * 1000;
+			const istNow = new Date(now.getTime() + istOffsetMs);
+			istNow.setUTCHours(0, 0, 0, 0);
+			const todayStart = new Date(istNow.getTime() - istOffsetMs);
+			const last7Start = new Date(todayStart.getTime() - 6 * 24 * 60 * 60 * 1000);
+			const prev7Start = new Date(last7Start.getTime() - 7 * 24 * 60 * 60 * 1000);
+
+			const [
+				usersCount,
+				validOrdersCount,
+				cancelledOrdersCount,
+				failedOrdersCount,
+				productsCount,
+				lowStockCount,
+				outOfStockCount,
+				totalRevenueAgg,
+				todayAgg,
+				last7Agg,
+				prev7Agg,
+				repeatAgg,
+				paymentMixAgg,
+			] = await Promise.all([
 				User.countDocuments(),
-				Order.countDocuments(),
+				Order.countDocuments(VALID_REVENUE_MATCH),
+				Order.countDocuments({ status: { $in: ["cancelled", "returned"] } }),
+				Order.countDocuments({ paymentStatus: "failed" }),
 				Product.countDocuments(),
+				Product.countDocuments({ stock: { $gt: 0, $lte: 5 } }),
+				Product.countDocuments({ stock: { $lte: 0 } }),
 				Order.aggregate([
 					{ $match: VALID_REVENUE_MATCH },
 					{ $group: { _id: null, total: { $sum: "$totalAmount" } } },
 				]),
+				Order.aggregate([
+					{ $match: { ...VALID_REVENUE_MATCH, createdAt: { $gte: todayStart } } },
+					{ $group: { _id: null, total: { $sum: "$totalAmount" }, count: { $sum: 1 } } },
+				]),
+				Order.aggregate([
+					{ $match: { ...VALID_REVENUE_MATCH, createdAt: { $gte: last7Start } } },
+					{ $group: { _id: null, total: { $sum: "$totalAmount" }, count: { $sum: 1 } } },
+				]),
+				Order.aggregate([
+					{ $match: { ...VALID_REVENUE_MATCH, createdAt: { $gte: prev7Start, $lt: last7Start } } },
+					{ $group: { _id: null, total: { $sum: "$totalAmount" }, count: { $sum: 1 } } },
+				]),
+				Order.aggregate([
+					{ $match: { ...VALID_REVENUE_MATCH, user: { $ne: null } } },
+					{ $group: { _id: "$user", count: { $sum: 1 } } },
+					{ $match: { count: { $gte: 2 } } },
+					{ $count: "repeatCustomers" },
+				]),
+				Order.aggregate([
+					{ $match: VALID_REVENUE_MATCH },
+					{ $group: { _id: "$paymentMode", count: { $sum: 1 }, total: { $sum: "$totalAmount" } } },
+				]),
 			]);
+
+			const revenue = totalRevenueAgg[0]?.total || 0;
+			const aov = validOrdersCount > 0 ? Math.round(revenue / validOrdersCount) : 0;
+			const paymentBreakdown = {};
+			for (const row of paymentMixAgg || []) {
+				const key = row._id || "OTHER";
+				paymentBreakdown[key] = { count: row.count || 0, total: row.total || 0 };
+			}
 
 			return {
 				success: true,
 				stats: {
 					users: usersCount,
-					orders: ordersCount,
+					orders: validOrdersCount,
+					cancelledOrders: cancelledOrdersCount,
+					failedOrders: failedOrdersCount,
 					products: productsCount,
-					revenue: totalRevenue[0]?.total || 0,
+					lowStockCount,
+					outOfStockCount,
+					revenue,
+					aov,
+					todayRevenue: todayAgg[0]?.total || 0,
+					todayOrders: todayAgg[0]?.count || 0,
+					last7DaysRevenue: last7Agg[0]?.total || 0,
+					last7DaysOrders: last7Agg[0]?.count || 0,
+					prev7DaysRevenue: prev7Agg[0]?.total || 0,
+					repeatCustomers: repeatAgg[0]?.repeatCustomers || 0,
+					paymentBreakdown,
 				},
 			};
 		} catch (error) {
@@ -133,7 +201,7 @@ class AdminService {
 				{ $match: query },
 				{
 					$group: {
-						_id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt" } },
+						_id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt", timezone: "+05:30" } },
 						totalSales: { $sum: "$totalAmount" },
 						totalOrders: { $sum: 1 },
 					},
@@ -150,24 +218,48 @@ class AdminService {
 
 	async getProductAnalytics() {
 		try {
-			const analytics = await Product.aggregate([
+			const analytics = await Order.aggregate([
+				{ $match: VALID_REVENUE_MATCH },
+				{ $unwind: "$items" },
+				{
+					$group: {
+						_id: { $ifNull: ["$items.product", "$items.name"] },
+						name: { $first: "$items.name" },
+						ordersCount: { $sum: { $ifNull: ["$items.quantity", 1] } },
+						revenue: {
+							$sum: {
+								$multiply: [
+									{ $ifNull: ["$items.price", 0] },
+									{ $ifNull: ["$items.quantity", 1] },
+								],
+							},
+						},
+					},
+				},
 				{
 					$lookup: {
-						from: "orders",
+						from: "products",
 						localField: "_id",
-						foreignField: "items.product",
-						as: "orders",
+						foreignField: "_id",
+						as: "prod",
 					},
 				},
 				{
 					$project: {
-						name: 1,
-						price: 1,
-						ordersCount: { $size: "$orders" },
+						_id: 1,
+						name: {
+							$ifNull: [
+								{ $arrayElemAt: ["$prod.title", 0] },
+								{ $ifNull: ["$name", "Product"] },
+							],
+						},
+						price: { $ifNull: [{ $arrayElemAt: ["$prod.price", 0] }, 0] },
+						ordersCount: 1,
+						revenue: 1,
 					},
 				},
-				{ $sort: { ordersCount: -1 } },
-				{ $limit: 20 },
+				{ $sort: { ordersCount: -1, revenue: -1 } },
+				{ $limit: 10 },
 			]);
 
 			return { success: true, analytics };

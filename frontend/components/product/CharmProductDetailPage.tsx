@@ -951,7 +951,8 @@ export default function CharmProductDetailPage({ slug }: { slug: string }) {
         image: product?.giftBox?.image || GIFT_BOX_IMAGE,
       } : undefined,
       chain: selectedChain || undefined,
-      chainLabel: chainOptions.find(c => c.value === selectedChain)?.label || undefined,
+      chainLabel: selectedChainObj?.label || undefined,
+      chainImage: selectedChainObj?.image || undefined,
       priceBreakdown: breakdown,
       selectedCharms: charmData.charms.filter(Boolean).map(charm => ({
         sourceId: charm,

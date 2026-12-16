@@ -10,8 +10,20 @@ export type DashboardStatsResponse = {
 	stats: {
 		users: number;
 		orders: number;
+		cancelledOrders?: number;
+		failedOrders?: number;
 		products: number;
+		lowStockCount?: number;
+		outOfStockCount?: number;
 		revenue: number;
+		aov?: number;
+		todayRevenue?: number;
+		todayOrders?: number;
+		last7DaysRevenue?: number;
+		last7DaysOrders?: number;
+		prev7DaysRevenue?: number;
+		repeatCustomers?: number;
+		paymentBreakdown?: Record<string, { count: number; total: number }>;
 	};
 };
 
@@ -26,6 +38,7 @@ export type ProductAnalyticsItem = {
 	name: string;
 	price: number;
 	ordersCount: number;
+	revenue?: number;
 };
 
 export type OrderAnalyticsItem = {
@@ -153,6 +166,7 @@ export type AdminOrder = {
 		price?: number;
 		chain?: string;
 		chainLabel?: string;
+		chainImage?: string;
 		customNote?: string;
 		customImages?: string[];
 		selectedCharms?: Array<{ _id: string; name?: string; emoji?: string } | string>;

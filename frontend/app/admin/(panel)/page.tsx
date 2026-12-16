@@ -41,8 +41,20 @@ type DashboardStatsResponse = {
 	stats: {
 		users: number;
 		orders: number;
+		cancelledOrders?: number;
+		failedOrders?: number;
 		products: number;
+		lowStockCount?: number;
+		outOfStockCount?: number;
 		revenue: number;
+		aov?: number;
+		todayRevenue?: number;
+		todayOrders?: number;
+		last7DaysRevenue?: number;
+		last7DaysOrders?: number;
+		prev7DaysRevenue?: number;
+		repeatCustomers?: number;
+		paymentBreakdown?: Record<string, { count: number; total: number }>;
 	};
 };
 

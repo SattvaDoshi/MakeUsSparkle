@@ -1016,8 +1016,15 @@ export default function AdminOrdersTab({ orders, onStatusChange, onDelete, onShi
 
 																				{/* Selected Chain Type */}
 																				{(item.chainLabel || item.chain || item.customData?.chainLabel || item.customData?.chain) && (
-																					<div style={{ fontSize: 11.5, color: "#1a3a1a", background: "#eef4ea", borderRadius: 6, padding: "4px 8px", marginTop: 4, fontWeight: 600 }}>
-																						⛓️ Chain Type: {String(item.chainLabel || item.chain || item.customData?.chainLabel || item.customData?.chain)}
+																					<div style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 11.5, color: "#1a3a1a", background: "#eef4ea", borderRadius: 6, padding: "4px 8px", marginTop: 4, fontWeight: 600 }}>
+																						{(item.chainImage || item.customData?.chainImage) && (
+																							<img
+																								src={String(item.chainImage || item.customData?.chainImage)}
+																								alt=""
+																								style={{ width: 26, height: 26, borderRadius: 5, objectFit: "cover", border: "1px solid rgba(61,74,34,0.2)", flexShrink: 0 }}
+																							/>
+																						)}
+																						<span>⛓️ Chain Type: {String(item.chainLabel || item.chain || item.customData?.chainLabel || item.customData?.chain)}</span>
 																					</div>
 																				)}
 

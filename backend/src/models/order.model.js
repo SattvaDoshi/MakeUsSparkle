@@ -17,6 +17,7 @@ const orderSchema = new mongoose.Schema(
         size: String,
         chain: String,
         chainLabel: String,
+        chainImage: String,
         sku: String,
         customNote: String,
         customImages: [String],

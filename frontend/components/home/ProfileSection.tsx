@@ -20,7 +20,8 @@ interface OrderItem {
   size?: string;
   chain?: string;
   chainLabel?: string;
-  customData?: { chainLength?: string; chain?: string; chainLabel?: string; [key: string]: unknown };
+  chainImage?: string;
+  customData?: { chainLength?: string; chain?: string; chainLabel?: string; chainImage?: string; [key: string]: unknown };
   reviewed: boolean;
   rating: number;
   reviewText: string;
@@ -557,7 +558,8 @@ type BackendOrder = {
     size?: string;
     chain?: string;
     chainLabel?: string;
-    customData?: { chainLength?: string; chain?: string; chainLabel?: string; [key: string]: unknown };
+    chainImage?: string;
+    customData?: { chainLength?: string; chain?: string; chainLabel?: string; chainImage?: string; [key: string]: unknown };
     giftBox?: boolean;
     giftBoxDetails?: {
       heading?: string;
@@ -633,6 +635,7 @@ export default function ProfileSection() {
             size: item.size,
             chain: item.chain,
             chainLabel: item.chainLabel,
+            chainImage: item.chainImage,
             customData: item.customData,
             reviewed: Boolean(item.reviewed),
             rating: item.rating || 0,
@@ -1158,7 +1161,14 @@ export default function ProfileSection() {
                               {item.color && <span className="pf-order-item-variant">{item.color}</span>}
                               {item.size && <span className="pf-order-item-variant">Size: {item.size}</span>}
                               {(item.chainLabel || item.chain || item.customData?.chainLabel || item.customData?.chain) && (
-                                <span className="pf-order-item-variant">
+                                <span className="pf-order-item-variant" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                                  {(item.chainImage || item.customData?.chainImage) && (
+                                    <img
+                                      src={String(item.chainImage || item.customData?.chainImage)}
+                                      alt=""
+                                      style={{ width: 18, height: 18, borderRadius: 4, objectFit: 'cover' }}
+                                    />
+                                  )}
                                   Chain: {String(item.chainLabel || item.chain || item.customData?.chainLabel || item.customData?.chain)}
                                 </span>
                               )}

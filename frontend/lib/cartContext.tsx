@@ -86,6 +86,7 @@ export interface CartItem {
   paymentMode?: 'cod_allowed' | 'prepaid_only' | 'partial_cod';
   chain?: string;
   chainLabel?: string;
+  chainImage?: string;
   charmCount?: number;
   charms?: string[];
   priceBreakdown?: string;

@@ -254,6 +254,8 @@ export async function normalizeOrderItem(item = {}) {
 		color: item.color ? String(item.color) : undefined,
 		colorHex: item.colorHex ? String(item.colorHex) : undefined,
 		size: item.size ? String(item.size) : undefined,
+		chain: item.chain ? String(item.chain) : (item.customData?.chain ? String(item.customData.chain) : undefined),
+		chainLabel: item.chainLabel ? String(item.chainLabel) : (item.customData?.chainLabel ? String(item.customData.chainLabel) : undefined),
 		sku: item.sku ? String(item.sku) : undefined,
 		customNote: item.customNote,
 		customImages: normalizeImageList(item.customImages),

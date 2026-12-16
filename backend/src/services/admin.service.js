@@ -6,6 +6,15 @@ import Banner from "../models/banner.model.js";
 import Review from "../models/review.model.js";
 import bcrypt from "bcryptjs";
 
+const VALID_REVENUE_MATCH = {
+	status: { $nin: ["cancelled", "returned"] },
+	paymentStatus: { $nin: ["failed", "refunded"] },
+	$or: [
+		{ paymentStatus: { $in: ["paid", "partial_paid"] } },
+		{ paymentMode: "COD" },
+	],
+};
+
 class AdminService {
 	async getDashboardStats() {
 		try {
@@ -13,7 +22,10 @@ class AdminService {
 				User.countDocuments(),
 				Order.countDocuments(),
 				Product.countDocuments(),
-				Order.aggregate([{ $group: { _id: null, total: { $sum: "$totalAmount" } } }]),
+				Order.aggregate([
+					{ $match: VALID_REVENUE_MATCH },
+					{ $group: { _id: null, total: { $sum: "$totalAmount" } } },
+				]),
 			]);
 
 			return {
@@ -110,7 +122,7 @@ class AdminService {
 
 	async getSalesAnalytics(startDate, endDate) {
 		try {
-			const query = {};
+			const query = { ...VALID_REVENUE_MATCH };
 			if (startDate || endDate) {
 				query.createdAt = {};
 				if (startDate) query.createdAt.$gte = new Date(startDate);

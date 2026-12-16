@@ -18,7 +18,9 @@ interface OrderItem {
   price?: number;
   color?: string;
   size?: string;
-  customData?: { chainLength?: string; [key: string]: unknown };
+  chain?: string;
+  chainLabel?: string;
+  customData?: { chainLength?: string; chain?: string; chainLabel?: string; [key: string]: unknown };
   reviewed: boolean;
   rating: number;
   reviewText: string;
@@ -553,7 +555,9 @@ type BackendOrder = {
     price?: number;
     color?: string;
     size?: string;
-    customData?: { chainLength?: string; [key: string]: unknown };
+    chain?: string;
+    chainLabel?: string;
+    customData?: { chainLength?: string; chain?: string; chainLabel?: string; [key: string]: unknown };
     giftBox?: boolean;
     giftBoxDetails?: {
       heading?: string;
@@ -627,6 +631,8 @@ export default function ProfileSection() {
             price: item.price || 0,
             color: item.color,
             size: item.size,
+            chain: item.chain,
+            chainLabel: item.chainLabel,
             customData: item.customData,
             reviewed: Boolean(item.reviewed),
             rating: item.rating || 0,
@@ -1151,6 +1157,11 @@ export default function ProfileSection() {
                               {item.quantity && item.quantity > 1 && <span className="pf-order-item-qty">Qty: {item.quantity}</span>}
                               {item.color && <span className="pf-order-item-variant">{item.color}</span>}
                               {item.size && <span className="pf-order-item-variant">Size: {item.size}</span>}
+                              {(item.chainLabel || item.chain || item.customData?.chainLabel || item.customData?.chain) && (
+                                <span className="pf-order-item-variant">
+                                  Chain: {String(item.chainLabel || item.chain || item.customData?.chainLabel || item.customData?.chain)}
+                                </span>
+                              )}
                               {item.customData?.chainLength && <span className="pf-order-item-variant">Chain Length: {String(item.customData.chainLength)}</span>}
                               {item.price ? <span className="pf-order-item-price">₹{Number(item.price).toLocaleString('en-IN')}</span> : null}
                             </div>

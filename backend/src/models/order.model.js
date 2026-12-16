@@ -15,6 +15,8 @@ const orderSchema = new mongoose.Schema(
         color: String,
         colorHex: String,
         size: String,
+        chain: String,
+        chainLabel: String,
         sku: String,
         customNote: String,
         customImages: [String],

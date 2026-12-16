@@ -151,6 +151,8 @@ export type AdminOrder = {
 		sourceId?: string;
 		quantity?: number;
 		price?: number;
+		chain?: string;
+		chainLabel?: string;
 		customNote?: string;
 		customImages?: string[];
 		selectedCharms?: Array<{ _id: string; name?: string; emoji?: string } | string>;

@@ -429,6 +429,8 @@ export default function CheckoutPage() {
             color: item.color,
             colorHex: item.colorHex,
             size: item.size,
+            chain: item.chain || undefined,
+            chainLabel: item.chainLabel || undefined,
             sku: item.sku,
             customNote: combinedNote || undefined,
             customImages: combinedImages.length ? combinedImages : undefined,

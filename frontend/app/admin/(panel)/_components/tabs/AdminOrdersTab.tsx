@@ -54,7 +54,9 @@ export default function AdminOrdersTab({ orders, onStatusChange, onDelete, onShi
 	const [searchQuery, setSearchQuery] = useState("");
 	const [statusFilter, setStatusFilter] = useState("all");
 	const [paymentFilter, setPaymentFilter] = useState("all");
+	const [currentPage, setCurrentPage] = useState(1);
 	const [expandedOrders, setExpandedOrders] = useState<Record<string, boolean>>({});
+	const ORDERS_PER_PAGE = 20;
 
 	// Warehouses — loaded once for the pickup dropdown
 	const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
@@ -288,6 +290,29 @@ export default function AdminOrdersTab({ orders, onStatusChange, onDelete, onShi
 			return matchesSearch && matchesStatus && matchesPayment;
 		});
 	}, [orders, searchQuery, statusFilter, paymentFilter]);
+
+	useEffect(() => {
+		setCurrentPage(1);
+	}, [searchQuery, statusFilter, paymentFilter]);
+
+	const totalPages = Math.max(1, Math.ceil(filteredOrders.length / ORDERS_PER_PAGE));
+	const safePage = Math.min(currentPage, totalPages);
+	const paginatedOrders = useMemo(() => {
+		const start = (safePage - 1) * ORDERS_PER_PAGE;
+		return filteredOrders.slice(start, start + ORDERS_PER_PAGE);
+	}, [filteredOrders, safePage]);
+
+	const paginationPages = useMemo(() => {
+		if (totalPages <= 7) return Array.from({ length: totalPages }, (_, i) => i + 1);
+		const pages: Array<number | "ellipsis"> = [1];
+		if (safePage > 3) pages.push("ellipsis");
+		for (let p = Math.max(2, safePage - 1); p <= Math.min(totalPages - 1, safePage + 1); p++) {
+			pages.push(p);
+		}
+		if (safePage < totalPages - 2) pages.push("ellipsis");
+		pages.push(totalPages);
+		return pages;
+	}, [totalPages, safePage]);
 
 	return (
 		<section className="admin-content">
@@ -623,7 +648,7 @@ export default function AdminOrdersTab({ orders, onStatusChange, onDelete, onShi
 							<div style={{ fontSize: 15, fontWeight: 500 }}>No orders found</div>
 						</div>
 					) : (
-						filteredOrders.map((order) => {
+						paginatedOrders.map((order) => {
 							const isExpanded = !!expandedOrders[order._id];
 							const pStatus = normalizePaymentStatus(order.paymentStatus);
 							const oStatus = normalizeOrderStatus(order.status);
@@ -1192,6 +1217,86 @@ export default function AdminOrdersTab({ orders, onStatusChange, onDelete, onShi
 						})
 					)}
 				</div>
+
+				{filteredOrders.length > ORDERS_PER_PAGE && (
+					<div
+						style={{
+							display: "flex",
+							alignItems: "center",
+							justifyContent: "space-between",
+							flexWrap: "wrap",
+							gap: 12,
+							marginTop: 18,
+							paddingTop: 14,
+							borderTop: "1px solid rgba(61,74,34,0.1)",
+						}}
+					>
+						<span style={{ fontSize: 12.5, color: "var(--mist)" }}>
+							Showing {(safePage - 1) * ORDERS_PER_PAGE + 1}–{Math.min(safePage * ORDERS_PER_PAGE, filteredOrders.length)} of {filteredOrders.length} orders
+						</span>
+						<div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+							<button
+								type="button"
+								disabled={safePage <= 1}
+								onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+								style={{
+									padding: "6px 12px",
+									borderRadius: 8,
+									border: "1px solid rgba(61,74,34,0.2)",
+									background: safePage <= 1 ? "#f5f5f0" : "#fff",
+									color: safePage <= 1 ? "#999" : "var(--olive-900)",
+									fontSize: 12.5,
+									fontWeight: 600,
+									cursor: safePage <= 1 ? "not-allowed" : "pointer",
+								}}
+							>
+								← Prev
+							</button>
+							{paginationPages.map((p, idx) =>
+								p === "ellipsis" ? (
+									<span key={`el-${idx}`} style={{ padding: "0 4px", color: "var(--mist)", fontSize: 13 }}>…</span>
+								) : (
+									<button
+										key={p}
+										type="button"
+										onClick={() => setCurrentPage(p)}
+										style={{
+											minWidth: 32,
+											height: 32,
+											padding: "0 8px",
+											borderRadius: 8,
+											border: p === safePage ? "1px solid #3d4a22" : "1px solid rgba(61,74,34,0.2)",
+											background: p === safePage ? "#3d4a22" : "#fff",
+											color: p === safePage ? "#fff" : "var(--olive-900)",
+											fontSize: 12.5,
+											fontWeight: 600,
+											cursor: "pointer",
+										}}
+									>
+										{p}
+									</button>
+								)
+							)}
+							<button
+								type="button"
+								disabled={safePage >= totalPages}
+								onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+								style={{
+									padding: "6px 12px",
+									borderRadius: 8,
+									border: "1px solid rgba(61,74,34,0.2)",
+									background: safePage >= totalPages ? "#f5f5f0" : "#fff",
+									color: safePage >= totalPages ? "#999" : "var(--olive-900)",
+									fontSize: 12.5,
+									fontWeight: 600,
+									cursor: safePage >= totalPages ? "not-allowed" : "pointer",
+								}}
+							>
+								Next →
+							</button>
+						</div>
+					</div>
+				)}
 			</div>
 
 			{/* Customer Order History Modal */}

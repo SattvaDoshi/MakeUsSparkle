@@ -656,7 +656,7 @@ export default function AdminDashboardPage() {
 	}, []);
 
 	const loadOrders = useCallback(async () => {
-		const ordersResult = await apiRequest<PagedResponse<AdminOrder, "orders">>("/admin/orders?limit=50");
+		const ordersResult = await apiRequest<PagedResponse<AdminOrder, "orders">>("/admin/orders?limit=500");
 		setOrders(ordersResult.orders);
 	}, []);
 

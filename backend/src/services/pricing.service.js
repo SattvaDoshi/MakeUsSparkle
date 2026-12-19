@@ -359,9 +359,22 @@ export async function priceOrder(userId, body = {}) {
 		});
 	}
 
-	// Payment-method restrictions set on the products (prepaid-only / partial-COD-only).
+	// Luxury Gift Hamper requires at least Partial COD (full COD is not allowed).
+	const hasLuxuryHamperGift = Boolean(body.isGift && body.selectedGiftId === "luxury");
+	if (hasLuxuryHamperGift && strictest === "cod_allowed") {
+		strictest = "partial_cod";
+	}
+
+	// Payment-method restrictions set on the products or gift box (prepaid-only / partial-COD-only).
 	if (strictest === "prepaid_only" && paymentMode !== "ONLINE") throw new PricingError("This order must be paid online.", "PAYMENT_MODE_NOT_ALLOWED");
-	if (strictest === "partial_cod" && paymentMode === "COD") throw new PricingError("This order needs an advance payment.", "PAYMENT_MODE_NOT_ALLOWED");
+	if (strictest === "partial_cod" && paymentMode === "COD") {
+		throw new PricingError(
+			hasLuxuryHamperGift
+				? "Cash on Delivery is not available with Luxury Gift Hamper. Please choose Partial COD or Online payment."
+				: "This order needs an advance payment.",
+			"PAYMENT_MODE_NOT_ALLOWED"
+		);
+	}
 
 	const subtotal = lines.reduce((s, l) => s + l.price * l.qty, 0);
 

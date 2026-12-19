@@ -849,6 +849,26 @@ function GiftBoxSelector({
         })}
       </div>
 
+      {selectedGiftId === 'luxury' && (
+        <div
+          style={{
+            marginTop: 12,
+            padding: '10px 14px',
+            background: '#fdf6e3',
+            borderLeft: '3px solid #c9a84c',
+            borderRadius: '0 8px 8px 0',
+            fontSize: 12.5,
+            color: '#7a5c10',
+            lineHeight: 1.5,
+          }}
+        >
+          <strong>Note:</strong> Cash on Delivery (COD) is not available with the{' '}
+          <strong>Luxury Gift Hamper</strong>. At least{' '}
+          <strong>Partial COD (20% advance)</strong> or <strong>Online payment</strong>{' '}
+          will be required at checkout.
+        </div>
+      )}
+
       <div className="cp-gift-msg-wrap">
         <div className="cp-gift-msg-label">
           <span>Add a Gift / Order Message</span>

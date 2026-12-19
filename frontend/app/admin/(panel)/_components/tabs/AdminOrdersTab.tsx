@@ -262,12 +262,19 @@ export default function AdminOrdersTab({ orders, onStatusChange, onDelete, onShi
 
 	const filteredOrders = useMemo(() => {
 		return orders.filter(order => {
-			const q = searchQuery.toLowerCase();
+			const q = searchQuery.trim().toLowerCase();
+			const qNoHash = q.replace(/^#/, "");
 			const matchesSearch = !q
 				|| order._id?.toLowerCase().includes(q)
-				|| order.orderNumber?.toLowerCase().includes(q)
+				|| order.orderNumber?.toLowerCase().includes(qNoHash)
 				|| order.user?.name?.toLowerCase().includes(q)
 				|| order.user?.email?.toLowerCase().includes(q)
+				|| order.user?.phone?.toLowerCase().includes(q)
+				|| order.shippingAddress?.name?.toLowerCase().includes(q)
+				|| order.shippingAddress?.phone?.toLowerCase().includes(q)
+				|| order.billingAddress?.name?.toLowerCase().includes(q)
+				|| order.address?.name?.toLowerCase().includes(q)
+				|| order.address?.phone?.toLowerCase().includes(q)
 				|| order.razorpayOrderId?.toLowerCase().includes(q)
 				|| order.razorpayPaymentId?.toLowerCase().includes(q)
 				|| order.phonePeOrderId?.toLowerCase().includes(q)
@@ -555,8 +562,11 @@ export default function AdminOrdersTab({ orders, onStatusChange, onDelete, onShi
 					.ao-body { grid-template-columns: 1fr; gap: 16px; }
 				}
 				@media (max-width: 900px) {
-					.ao-header { grid-template-columns: 90px 1fr 100px auto; }
+					.ao-header { grid-template-columns: 82px minmax(0, 1fr) auto; gap: 10px; padding: 14px; }
 					.ao-col-payment, .ao-col-status { display: none; }
+				}
+				@media (max-width: 600px) {
+					.ao-header { grid-template-columns: 1fr auto; }
 				}
 			`}</style>
 

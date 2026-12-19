@@ -141,19 +141,24 @@ export default function CheckoutPage() {
   const deliveryCharge = deliveryType === 'express' ? 110 : shipping;
   const codCharge = selectedMethod === 'COD' ? 80 : selectedMethod === 'PARTIAL_COD' ? 30 : 0; // keep in sync with backend pricing.service
 
-  // Derive the strictest payment constraint from all cart items.
+  const hasLuxuryHamperGift = Boolean(isGift && selectedGiftId === 'luxury');
+
+  // Derive the strictest payment constraint from all cart items (and gift box).
   // Priority: prepaid_only > partial_cod > cod_allowed
   const cartPaymentConstraint: 'cod_allowed' | 'partial_cod' | 'prepaid_only' = (() => {
     const modes = items.map(i => (i as any).paymentMode || 'cod_allowed');
     if (modes.includes('prepaid_only')) return 'prepaid_only';
-    if (modes.includes('partial_cod')) return 'partial_cod';
+    if (modes.includes('partial_cod') || hasLuxuryHamperGift) return 'partial_cod';
     return 'cod_allowed';
   })();
 
-  // Names of products driving the constraint (for the notice)
-  const constraintProducts = items
-    .filter(i => (i as any).paymentMode === cartPaymentConstraint && cartPaymentConstraint !== 'cod_allowed')
-    .map(i => i.name);
+  // Names of products (or gift box) driving the constraint (for the notice)
+  const constraintProducts = [
+    ...items
+      .filter(i => (i as any).paymentMode === cartPaymentConstraint && cartPaymentConstraint !== 'cod_allowed')
+      .map(i => i.name),
+    ...(cartPaymentConstraint === 'partial_cod' && hasLuxuryHamperGift ? ['Luxury Gift Hamper'] : []),
+  ];
 
   // Auto-enforce method when cart constraint changes
   useEffect(() => {
@@ -1442,7 +1447,11 @@ export default function CheckoutPage() {
                     (cartPaymentConstraint === 'partial_cod' && method.id === 'COD');
                   const disabledReason =
                     isDisabled && cartPaymentConstraint === 'prepaid_only' ? 'Not available — cart contains Prepaid Only item' :
-                    isDisabled && cartPaymentConstraint === 'partial_cod' ? 'Not available — cart requires Partial payment' :
+                    isDisabled && cartPaymentConstraint === 'partial_cod'
+                      ? (hasLuxuryHamperGift && constraintProducts.length === 1
+                          ? 'Not available — Luxury Gift Hamper requires at least Partial COD'
+                          : 'Not available — cart requires Partial payment')
+                      :
                     isDisabled ? 'Not for Express' : null;
                   return (
                     <div key={method.id}>

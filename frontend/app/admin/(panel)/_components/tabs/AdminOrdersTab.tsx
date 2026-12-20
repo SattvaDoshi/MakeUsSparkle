@@ -601,6 +601,16 @@ export default function AdminOrdersTab({ orders, onStatusChange, onDelete, onShi
 						right: 10px;
 					}
 					.ao-col-customer {
+						grid-column: 1 / -1;
+						padding-top: 4px;
+						border-top: 1px dashed rgba(61,74,34,0.12);
+					}
+					.ao-col-customer .ao-val {
+						white-space: normal;
+						overflow: visible;
+						text-overflow: unset;
+					}
+					.ao-col-order-id {
 						padding-right: 34px;
 					}
 					.ao-col-payment, .ao-col-status {
@@ -705,7 +715,7 @@ export default function AdminOrdersTab({ orders, onStatusChange, onDelete, onShi
 									{/* ── HEADER ROW ── */}
 									<div className="ao-header" onClick={() => toggleExpand(order._id)}>
 										{/* Order ID + date */}
-										<div className="ao-col">
+										<div className="ao-col ao-col-order-id">
 											<span className="ao-label">Order ID</span>
 											<span className="ao-val" style={{ fontFamily: "monospace", fontSize: 12 }}>
 												{order.orderNumber ? `#${order.orderNumber}` : formatShortId(order._id)}
@@ -723,7 +733,7 @@ export default function AdminOrdersTab({ orders, onStatusChange, onDelete, onShi
 													</span>
 												)}
 											</div>
-											<div style={{ display: "flex", alignItems: "center", gap: 6, justifyContent: "space-between" }}>
+											<div style={{ display: "flex", alignItems: "center", gap: 6, justifyContent: "space-between", flexWrap: "wrap" }}>
 												<span className="ao-val">{order.user?.name || order.address?.name || "—"}</span>
 												<button
 													type="button"

@@ -504,18 +504,20 @@ export default function AdminOrdersTab({ orders, onStatusChange, onDelete, onShi
 
 				.ao-body {
 					border-top: 1px solid rgba(61,74,34,0.08); padding: 20px 24px; background: #fafbf7;
-					display: grid; grid-template-columns: 300px 1fr; gap: 28px;
+					display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 28px;
 				}
+				.ao-sidebar, .ao-main { min-width: 0; max-width: 100%; }
 
 				.ao-section-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.09em; color: var(--olive-600); font-weight: 700; margin-bottom: 12px; }
 
 				.ao-detail-card {
 					background: white; border: 1px solid #eaeaea; border-radius: 10px; padding: 16px; margin-bottom: 12px;
+					min-width: 0; max-width: 100%; box-sizing: border-box;
 				}
-				.ao-detail-row { display: flex; gap: 6px; font-size: 12.5px; margin-bottom: 6px; align-items: baseline; }
+				.ao-detail-row { display: flex; gap: 6px; font-size: 12.5px; margin-bottom: 6px; align-items: baseline; min-width: 0; }
 				.ao-detail-row:last-child { margin-bottom: 0; }
-				.ao-detail-label { color: var(--mist); font-size: 11px; text-transform: uppercase; font-weight: 600; min-width: 90px; }
-				.ao-detail-val { color: var(--ink); font-size: 13px; word-break: break-word; }
+				.ao-detail-label { color: var(--mist); font-size: 11px; text-transform: uppercase; font-weight: 600; min-width: 82px; flex-shrink: 0; }
+				.ao-detail-val { color: var(--ink); font-size: 13px; min-width: 0; flex: 1; overflow-wrap: anywhere; word-break: break-word; }
 
 				.ao-tag { display: inline-flex; padding: 2px 7px; border-radius: 12px; font-size: 10.5px; font-weight: 600; }
 				.ao-tag-green { background: #e8f5e9; color: #2e7d32; }
@@ -582,16 +584,44 @@ export default function AdminOrdersTab({ orders, onStatusChange, onDelete, onShi
 				.ao-ship-awb-link { color: #1565c0; font-size: 12px; text-decoration: underline; word-break: break-all; }
 
 				@media (max-width: 1200px) {
-					.ao-header { grid-template-columns: 100px 1fr 110px 130px auto; }
+					.ao-header { grid-template-columns: 100px minmax(0, 1fr) 110px 130px auto; }
 					.ao-col-created { display: none; }
-					.ao-body { grid-template-columns: 1fr; gap: 16px; }
+					.ao-body { grid-template-columns: minmax(0, 1fr); gap: 16px; }
 				}
 				@media (max-width: 900px) {
-					.ao-header { grid-template-columns: 82px minmax(0, 1fr) auto; gap: 10px; padding: 14px; }
-					.ao-col-payment, .ao-col-status { display: none; }
+					.ao-header {
+						grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+						gap: 12px;
+						padding: 14px;
+						position: relative;
+					}
+					.ao-expand-btn {
+						position: absolute;
+						top: 10px;
+						right: 10px;
+					}
+					.ao-col-customer {
+						padding-right: 34px;
+					}
+					.ao-col-payment, .ao-col-status {
+						display: flex;
+					}
+					.ao-body {
+						padding: 14px;
+						gap: 14px;
+					}
 				}
 				@media (max-width: 600px) {
-					.ao-header { grid-template-columns: 1fr auto; }
+					.ao-detail-card, .ao-financials, .ao-ship-card {
+						padding: 12px;
+					}
+					.ao-fin-row {
+						padding: 8px 10px;
+					}
+					.ao-detail-row {
+						flex-direction: column;
+						gap: 2px;
+					}
 				}
 			`}</style>
 
@@ -684,7 +714,7 @@ export default function AdminOrdersTab({ orders, onStatusChange, onDelete, onShi
 										</div>
 
 										{/* Customer */}
-										<div className="ao-col">
+										<div className="ao-col ao-col-customer">
 											<div style={{ display: "flex", alignItems: "center", gap: 6 }}>
 												<span className="ao-label">Customer</span>
 												{orderCount > 1 && (
@@ -762,6 +792,9 @@ export default function AdminOrdersTab({ orders, onStatusChange, onDelete, onShi
 													<div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
 														<span className={`ao-tag ao-tag-${order.paymentMode === "COD" ? "amber" : order.paymentMode === "PARTIAL_COD" ? "amber" : "blue"}`}>
 															{order.paymentMode?.replace(/_/g, " ") || "—"}
+														</span>
+														<span className={`ao-badge ${payBadgeClass}`}>
+															{pStatus.replace(/_/g, " ")}
 														</span>
 														{order.isGift && <span className="ao-tag ao-tag-gift">🎁 Cart Gift</span>}
 														{order.items?.some((i) => i.giftBox || (i as any).giftBoxDetails) && (

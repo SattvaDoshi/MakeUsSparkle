@@ -444,10 +444,16 @@ class AdminService {
 		}
 	}
 
-	async getCoupons(page = 1, limit = 20) {
+	async getCoupons(page = 1, limit = 20, { onlyWelcome = false, includeWelcome = false } = {}) {
 		try {
 			const skip = (page - 1) * limit;
-			const coupons = await Coupon.find()
+			const filter = onlyWelcome
+				? { isWelcomeOffer: true }
+				: includeWelcome
+					? { isAffiliateCoupon: { $ne: true } }
+					: { isWelcomeOffer: { $ne: true }, isAffiliateCoupon: { $ne: true } };
+
+			const coupons = await Coupon.find(filter)
 				.populate("applicableCategories", "name")
 				.populate("applicableSubCategories", "name")
 				.populate("applicableStyles", "name")
@@ -455,7 +461,7 @@ class AdminService {
 				.sort({ createdAt: -1 })
 				.skip(skip)
 				.limit(limit);
-			const total = await Coupon.countDocuments();
+			const total = await Coupon.countDocuments(filter);
 
 			return {
 				success: true,

@@ -160,7 +160,9 @@ export async function getCoupons(req, res) {
 	try {
 		const page = parseInt(req.query.page) || 1;
 		const limit = parseInt(req.query.limit) || 20;
-		const result = await adminService.getCoupons(page, limit);
+		const onlyWelcome = req.query.onlyWelcome === "true";
+		const includeWelcome = req.query.includeWelcome === "true";
+		const result = await adminService.getCoupons(page, limit, { onlyWelcome, includeWelcome });
 		res.json(result);
 	} catch (error) {
 		console.error("Get coupons error:", error);

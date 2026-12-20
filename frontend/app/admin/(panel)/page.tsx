@@ -671,7 +671,7 @@ export default function AdminDashboardPage() {
 	}, []);
 
 	const loadCoupons = useCallback(async () => {
-		const couponsResult = await apiRequest<PagedResponse<AdminCoupon, "coupons">>("/admin/coupons?limit=50");
+		const couponsResult = await apiRequest<PagedResponse<AdminCoupon, "coupons">>("/admin/coupons?limit=500");
 		setCoupons(couponsResult.coupons);
 	}, []);
 

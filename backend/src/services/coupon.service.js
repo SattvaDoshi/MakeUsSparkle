@@ -516,6 +516,10 @@ class CouponService {
 			invalidateOffersAndCouponsCache();
 			return { success: true, coupon };
 		} catch (error) {
+			if (error?.code === 11000) {
+				const dupCode = error?.keyValue?.code || couponData?.code || "";
+				throw new Error(`A coupon with code "${String(dupCode).toUpperCase()}" already exists.`);
+			}
 			console.error("Error creating coupon:", error);
 			throw error;
 		}
@@ -536,6 +540,10 @@ class CouponService {
 			invalidateOffersAndCouponsCache();
 			return { success: true, coupon };
 		} catch (error) {
+			if (error?.code === 11000) {
+				const dupCode = error?.keyValue?.code || updateData?.code || "";
+				throw new Error(`A coupon with code "${String(dupCode).toUpperCase()}" already exists.`);
+			}
 			console.error("Error updating coupon:", error);
 			throw error;
 		}

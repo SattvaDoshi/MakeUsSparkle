@@ -12,6 +12,7 @@ import Coupon from "../models/coupon.model.js";
 import { razorpayClient } from "../config/payment.config.js";
 import inventoryService from "./inventory.service.js";
 import emailService from "./email.service.js";
+import { syncOrderToItl } from "./ithinkLogistics.service.js";
 import affiliateService from "./affiliate.service.js";
 
 /** Give back the reward points and the coupon use an order took when it was created. Safe to call repeatedly. */
@@ -88,6 +89,7 @@ export async function completePaidOrder(orderId, { transactionId = null, signatu
 	} catch (e) {
 		console.error("[orderLifecycle] confirmation email failed (order is still paid):", e.message);
 	}
+	await syncOrderToItl(order);
 	return { order, didWork: true };
 }
 

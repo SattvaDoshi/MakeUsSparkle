@@ -368,10 +368,18 @@ class AdminService {
 				.sort({ createdAt: -1 })
 				.lean();
 
-			const totalOrders = orders.length;
-			const totalSpent = orders
-				.filter((o) => o.status !== "cancelled")
-				.reduce((sum, o) => sum + (o.totalAmount || 0), 0);
+			const validOrders = orders.filter((o) => {
+				const st = String(o.status || "").toLowerCase();
+				const pst = String(o.paymentStatus || "").toLowerCase();
+				const pm = String(o.paymentMode || "").toUpperCase();
+				if (st === "cancelled" || st === "returned") return false;
+				if (pst === "failed" || pst === "refunded") return false;
+				if (pst === "pending" && pm !== "COD") return false;
+				return true;
+			});
+
+			const totalOrders = validOrders.length;
+			const totalSpent = validOrders.reduce((sum, o) => sum + (o.totalAmount || 0), 0);
 
 			return {
 				success: true,

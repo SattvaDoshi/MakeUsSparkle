@@ -50,6 +50,18 @@ function formatSelections(customData?: { selections?: Record<string, string>; co
 	return lines;
 }
 
+function isValidCountableOrder(o: AdminOrder): boolean {
+	const rawSt = String(o.status || "").toLowerCase();
+	const rawPst = String(o.paymentStatus || "").toLowerCase();
+	const st = normalizeOrderStatus(o.status);
+	const pst = normalizePaymentStatus(o.paymentStatus);
+	const pm = String(o.paymentMode || "").toUpperCase();
+	if (st === "cancelled" || rawSt === "returned") return false;
+	if (pst === "failed" || rawPst === "refunded") return false;
+	if (pst === "pending" && pm !== "COD") return false;
+	return true;
+}
+
 export default function AdminOrdersTab({ orders, onStatusChange, onDelete, onShippingUpdate }: AdminOrdersTabProps) {
 	const [searchQuery, setSearchQuery] = useState("");
 	const [statusFilter, setStatusFilter] = useState("all");
@@ -101,10 +113,11 @@ export default function AdminOrdersTab({ orders, onStatusChange, onDelete, onShi
 	const [historyLoading, setHistoryLoading] = useState(false);
 	const [historyStats, setHistoryStats] = useState({ totalOrders: 0, totalSpent: 0 });
 
-	// Compute order count per user in the currently loaded dataset
+	// Compute valid (non-cancelled, non-failed, non-unpaid-online) order count per user
 	const userOrderCountMap = useMemo(() => {
 		const map = new Map<string, number>();
 		for (const o of orders) {
+			if (!isValidCountableOrder(o)) continue;
 			const keys = [o.user?._id, o.user?.email, o.address?.phone].filter(Boolean) as string[];
 			for (const k of keys) {
 				map.set(k, (map.get(k) || 0) + 1);
@@ -135,10 +148,11 @@ export default function AdminOrdersTab({ orders, onStatusChange, onDelete, onShi
 			return false;
 		});
 
+		const validLocalMatches = localMatches.filter(isValidCountableOrder);
 		setHistoryOrders(localMatches);
 		setHistoryStats({
-			totalOrders: localMatches.length,
-			totalSpent: localMatches.filter((o) => o.status !== "cancelled").reduce((s, o) => s + (o.totalAmount || 0), 0),
+			totalOrders: validLocalMatches.length,
+			totalSpent: validLocalMatches.reduce((s, o) => s + (o.totalAmount || 0), 0),
 		});
 		setHistoryLoading(true);
 
@@ -636,7 +650,14 @@ export default function AdminOrdersTab({ orders, onStatusChange, onDelete, onShi
 			`}</style>
 
 			<div className="admin-panel">
-				<h2>Orders <span style={{ fontSize: 16, color: "var(--mist)", fontWeight: 400 }}>({filteredOrders.length})</span></h2>
+				<h2>
+					Orders{" "}
+					<span style={{ fontSize: 16, color: "var(--mist)", fontWeight: 400 }}>
+						({statusFilter === "all" && paymentFilter === "all"
+							? filteredOrders.filter(isValidCountableOrder).length
+							: filteredOrders.length})
+					</span>
+				</h2>
 
 				<div style={{ background: "white", padding: "16px 20px", borderRadius: 12, border: "1px solid #eaeaea", marginBottom: 20 }}>
 					<h3 style={{ fontSize: 14, marginBottom: 8, color: "var(--olive-900)" }}>Cart Banner Settings</h3>
@@ -708,7 +729,7 @@ export default function AdminOrdersTab({ orders, onStatusChange, onDelete, onShi
 							const hasDiscount = (order.discountAmount ?? 0) > 0 || (order.autoDiscountAmount ?? 0) > 0;
 							const hasRewardPoints = (order.rewardPointsRedeemed ?? 0) > 0;
 							const userKey = order.user?._id || order.user?.email || order.address?.phone || "";
-							const orderCount = userOrderCountMap.get(userKey) || 1;
+							const orderCount = userOrderCountMap.get(userKey) ?? 0;
 
 							return (
 								<div className="ao-card" key={order._id}>
@@ -912,8 +933,10 @@ export default function AdminOrdersTab({ orders, onStatusChange, onDelete, onShi
 													</div>
 													<div style={{ fontSize: 12, color: "#3d4a22" }}>
 														{orderCount > 1
-															? `Repeat customer with ${orderCount} orders in record.`
-															: "Customer has 1 order on record."}
+															? `Repeat customer with ${orderCount} valid orders in record.`
+															: orderCount === 1
+																? "Customer has 1 valid order on record."
+																: "No valid orders on record yet."}
 													</div>
 												</div>
 

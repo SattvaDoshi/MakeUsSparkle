@@ -8,6 +8,7 @@ import Offer from "../models/offer.model.js";
 import Coupon from "../models/coupon.model.js";
 import inventoryService from "./inventory.service.js";
 import affiliateService from "./affiliate.service.js";
+import { syncOrderToItl } from "./ithinkLogistics.service.js";
 import abandonedService from "./abandoned.service.js";
 import { priceOrder } from "./pricing.service.js";
 
@@ -181,6 +182,7 @@ class OrderService {
 					{ path: "items.selectionGroups.items.item" },
 				]);
 				await emailService.sendOrderConfirmationEmail(populatedOrder.user.email, populatedOrder.orderNumber || populatedOrder._id, populatedOrder.items, populatedOrder.totalAmount);
+				await syncOrderToItl(order);
 			}
 
 			// Record affiliate attribution (pending commission awaiting delivery)

@@ -184,7 +184,7 @@ export async function createOrder({
 	const finalHeight = (heightCm ?? maxHeight)   || DEFAULT_HEIGHT_CM;
 
 	const shipment = {
-		order:            String(order._id),
+		order:            String(order.orderNumber || order._id),
 		order_date:       order.createdAt ? new Date(order.createdAt).toISOString().split("T")[0] : new Date().toISOString().split("T")[0],
 		return_address_id: String(pickupAddressId),
 		name:             addr.name || (order.user?.name) || "Customer",
@@ -309,10 +309,69 @@ export async function getWarehouse() {
 	return itlPost("warehouse/get.json");
 }
 
+/**
+ * Automatically pushes a newly placed/paid order to iThink Logistics so a package
+ * is created in the ITL dashboard from the customer's checkout details.
+ * Safe & non-throwing: never breaks checkout if ITL credentials or API fail.
+ */
+export async function syncOrderToItl(orderDoc) {
+	try {
+		if (!ACCESS_TOKEN || !SECRET_KEY) return null;
+		const pickupAddressId = process.env.ITL_PICKUP_ADDRESS_ID || "";
+		if (!pickupAddressId) {
+			console.warn("[ITL] ITL_PICKUP_ADDRESS_ID is not set; skipping auto-create.");
+			return null;
+		}
+		if (!orderDoc || orderDoc.shipping?.awbNumber) return null;
+
+		const populated = typeof orderDoc.populate === "function"
+			? await orderDoc.populate([
+					{ path: "items.product", select: "title weightKg lengthCm widthCm heightCm" },
+					{ path: "user", select: "name email" },
+			  ])
+			: orderDoc;
+
+		const itlResponse = await createOrder({ order: populated, pickupAddressId });
+		const shipmentData = itlResponse?.data?.["1"]
+			|| itlResponse?.data?.shipment_list?.[0]
+			|| itlResponse?.data?.[0]
+			|| itlResponse?.data
+			|| {};
+
+		const awbNumber = shipmentData.waybill || shipmentData.awb_number || "";
+		const logisticName = shipmentData.courier || shipmentData.logistic_name || "";
+		const trackingUrl = awbNumber
+			? `https://www.ithinklogistics.com/tracking/?awb=${awbNumber}`
+			: "";
+
+		orderDoc.shipping = {
+			awbNumber,
+			logisticName,
+			trackingUrl,
+			currentStatus: awbNumber ? "Manifested" : "Created in ITL",
+			currentStatusCode: awbNumber ? "MF" : "ITL",
+			pickupAddressId: String(pickupAddressId),
+			lastSyncedAt: new Date(),
+			cancelStatus: null,
+		};
+		if (awbNumber) {
+			orderDoc.status = "manifested";
+		}
+		if (typeof orderDoc.save === "function") {
+			await orderDoc.save();
+		}
+		return itlResponse;
+	} catch (err) {
+		console.error("[ITL] Auto-create order failed (order still saved):", err?.message || err);
+		return null;
+	}
+}
+
 export default {
 	checkPincode,
 	getRate,
 	createOrder,
+	syncOrderToItl,
 	trackOrder,
 	cancelOrder,
 	printLabel,
